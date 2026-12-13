@@ -156,3 +156,42 @@ export function applyTheme(themeId) {
 export function initTheme() {
     applyTheme(getTheme());
 }
+
+/**
+ * Generates a downloadable CSS starter template documenting all MRHLG design tokens.
+ */
+export function getThemeCssTemplate() {
+    return `/* ============================================================
+   MRHLG Custom Theme Template
+   Change "custom-sanctuary" below to your unique theme ID,
+   edit the colors, and upload via System -> Style -> Upload CSS.
+   ============================================================ */
+
+[data-theme="custom-sanctuary"] {
+  /* Surfaces */
+  --parchment-light: #f6efe2;
+  --parchment: #e9dec7;
+  --parchment-dark: #d7c7a7;
+  --parchment-edge: #b9a279;
+  --parchment-shadow: #8f7752;
+  --parchment-burn: #6e5633;
+
+  /* Ink & Typography */
+  --ink-black: #1e1915;
+  --ink-dark: #332a23;
+  --ink-brown: #524234;
+  --ink-faded: #756454;
+  --ink-light: #998878;
+
+  /* Accents */
+  --wax-seal: #8b2635;
+  --wax-seal-highlight: #b53447;
+  --gold: #c9a84c;
+  --gold-bright: #e4c362;
+  --gold-dim: #977a2c;
+  --sapphire: #1a3a5c;
+  --emerald: #2e5c3a;
+  --amethyst: #5c3a6e;
+}
+`;
+}

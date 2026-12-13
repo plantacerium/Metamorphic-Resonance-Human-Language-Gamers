@@ -9,14 +9,23 @@ import { getSovereignGameById } from '../services/sovereign.js';
 import * as ollama from '../services/ollama.js';
 import * as storage from '../services/storage.js';
 import { renderMarkdown } from '../services/markdown.js';
+import { escapeHtml } from '../services/sanitize.js';
 import { startSession, endSession } from '../services/timetracker.js';
-import { storeGraphMemory as storeVector, retrieveRelevantMemories } from '../services/graph-memory.js';
+import { storeGraphMemory as storeVector, retrieveRelevantMemories, retrieveGlobalMemories } from '../services/graph-memory.js';
 import { extractAndStoreConcepts } from '../services/concept-extractor.js';
+import {
+  EXPLORATION_MODES,
+  getExplorationMode,
+  setExplorationMode,
+  buildSystemPrompt,
+  buildOpeningTrigger,
+  drawWildcardTwist,
+} from '../services/prompt-engine.js';
 
 let currentConversation = null;
 let isStreaming = false;
 
-export function renderChat(container, gameId, gameType, onBack) {
+export async function renderChat(container, gameId, gameType, onBack) {
   let game = null;
   if (gameType === 'linguistic') {
     game = getLinguisticGameById(gameId);
@@ -41,20 +50,33 @@ export function renderChat(container, gameId, gameType, onBack) {
   }
 
   // Update the Header Title logic to handle both .game and .title
-  const displayTitle = game.game || game.title;
+  const displayTitle = game.game || game.title || 'Untitled';
   const displaySubtitle = gameType === 'linguistic'
     ? `${game.layer} · ${game.legacy_spanish_word} → ${game.new_kernel_concept}`
-    : `${game.module || game.layer} · ${game.mechanic}`;
-  const persistentGameId = String(game.synapse_id || game.id || gameId);
+    : `${game.module || game.layer || ''} · ${game.mechanic || ''}`;
+  const rawGameId = game.synapse_id ?? game.id ?? gameId;
+  const persistentGameId = `${gameType || 'synapse'}_${rawGameId}`;
 
   // Time Tracking: Start session
-  startSession(gameId, displayTitle, game.module || game.layer || gameType);
+  startSession(persistentGameId, displayTitle, game.module || game.layer || gameType);
 
-  // Create or resume conversation
+  // Create conversation
   currentConversation = storage.createConversation(game, gameType);
-  storage.saveConversation(currentConversation);
+  await storage.saveConversation(currentConversation);
 
-  const systemPrompt = buildSystemPrompt(game, gameType);
+  let currentMode = getExplorationMode();
+  let usedGameTwist = false;
+  let lastTwistIndex = -1;
+  const getCurrentSystemPrompt = () =>
+    buildSystemPrompt(game, gameType, {
+      language: ollama.getLanguage(),
+      mode: currentMode,
+    });
+
+  const sealIcon = escapeHtml(game.icon || (gameType === 'linguistic' ? getLayerEmoji(game.layer) : '🔮'));
+  const cardTitle = escapeHtml(game.title || game.game || '');
+  const cardMeta = escapeHtml(game.mechanic || game.objective || '');
+  const defaultModel = escapeHtml(ollama.getSettings().model);
 
   container.innerHTML = `
     <div class="scroll-container reader-container">
@@ -63,37 +85,45 @@ export function renderChat(container, gameId, gameType, onBack) {
 
       <!-- Header -->
       <div class="ornate-header">
-      <h1>${displayTitle}</h1>
-    <p class="subtitle">${displaySubtitle}</p>
+        <h1>${escapeHtml(displayTitle)}</h1>
+        <p class="subtitle">${escapeHtml(displaySubtitle)}</p>
       </div>
 
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-sm);">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-sm); margin-bottom:var(--space-sm);">
         <button class="btn btn--small btn--icon" id="back-btn">← Back</button>
-        <div style="display:flex; gap:var(--space-md); align-items:center;">
+        <div style="display:flex; flex-wrap:wrap; gap:var(--space-md); align-items:center;">
           <div class="connection-status" id="connection-status">
             <span class="connection-dot connection-dot--checking" id="conn-dot"></span>
             <span id="conn-text">Checking...</span>
           </div>
           <div style="display:flex; gap:var(--space-xs); align-items:center;">
+            <label style="font-family:var(--font-ui); font-size:0.7rem; color:var(--ink-faded);">Mode:</label>
+            <select class="model-selector" id="mode-select" title="Exploration Mode">
+              ${Object.values(EXPLORATION_MODES).map(m =>
+                `<option value="${escapeHtml(m.id)}" ${m.id === currentMode ? 'selected' : ''}>${escapeHtml(m.label)}</option>`
+              ).join('')}
+            </select>
+          </div>
+          <div style="display:flex; gap:var(--space-xs); align-items:center;">
             <label style="font-family:var(--font-ui); font-size:0.7rem; color:var(--ink-faded);">Model:</label>
             <select class="model-selector" id="model-select">
-              <option>${ollama.getSettings().model}</option>
+              <option>${defaultModel}</option>
             </select>
           </div>
         </div>
       </div>
 
-        <div class="module-section">
-          <div class="module-section-header">
-            <div class="wax-seal wax-seal--gold" style="width:44px;height:44px;">${game.icon || (gameType === 'linguistic' ? getLayerEmoji(game.layer) : '🔮')}</div>
-            <div>
-              <h3 style="margin:0;">${game.title || game.game}</h3>
-              <div class="module-section-meta">
-                <em>${game.mechanic || game.objective}</em>
-              </div>
+      <div class="module-section">
+        <div class="module-section-header">
+          <div class="wax-seal wax-seal--gold" style="width:44px;height:44px;">${sealIcon}</div>
+          <div>
+            <h3 style="margin:0;">${cardTitle}</h3>
+            <div class="module-section-meta">
+              <em>${cardMeta}</em>
             </div>
           </div>
         </div>
+      </div>
       <div class="divider"><span class="divider-symbol">⊛</span></div>
 
       <!-- Messages -->
@@ -104,6 +134,7 @@ export function renderChat(container, gameId, gameType, onBack) {
       <!-- Input -->
       <div class="chat-input-container">
         <textarea class="chat-input" id="chat-input" placeholder="Write your message... (Shift+Enter para salto)" rows="1"></textarea>
+        <button class="btn btn--small" id="twist-btn" title="Draw a Wildcard Twist to shift the game">🎲 Twist</button>
         <button class="btn btn--primary" id="send-btn">Send</button>
         <button class="btn btn--small" id="save-btn" title="Save dialogue">💾</button>
         <button class="btn btn--small" id="export-btn" title="Export to local folder">📤</button>
@@ -121,99 +152,138 @@ export function renderChat(container, gameId, gameType, onBack) {
     onBack();
   });
 
-  // Send message
+  // Send message / Wildcard Twist
   const input = document.getElementById('chat-input');
   const sendBtn = document.getElementById('send-btn');
+  const twistBtn = document.getElementById('twist-btn');
 
-  const sendMessage = async () => {
-    const text = input.value.trim();
+  const sendTurn = async (displayText, llmPromptText = displayText, { skipVectorStore = false } = {}) => {
+    const text = displayText.trim();
     if (!text || isStreaming) return;
-    
+
     isStreaming = true;
-    input.value = '';
     input.disabled = true;
     input.classList.add('chat-input--disabled');
     sendBtn.disabled = true;
+    if (twistBtn) twistBtn.disabled = true;
 
     const pairEl = appendDialoguePair(text, null);
-    
+
     // Show typing indicator immediately while generating embeddings
     const contentEl = pairEl.querySelector('.dialogue-ai-content');
     if (contentEl) {
       contentEl.innerHTML = '<div class="typing-indicator"><span></span><span></span><span></span></div>';
     }
 
-    currentConversation = storage.addMessage(currentConversation.id, 'user', text);
+    currentConversation = (await storage.addMessage(currentConversation.id, 'user', text)) || currentConversation;
 
     try {
-      // Build messages array for Ollama
+      // Build messages array for Ollama using the active Exploration Mode
       const messages = [
-        { role: 'system', content: systemPrompt },
+        { role: 'system', content: getCurrentSystemPrompt() },
         ...currentConversation.messages.map(m => ({
           role: m.role === 'human' ? 'user' : m.role,
           content: m.content,
         })),
       ];
-      const userEmbedding = await ollama.generateEmbedding(text);
+      messages[messages.length - 1].content = llmPromptText;
 
-      let contextInjection = "";
+      let userMemoryId = null;
 
-      if (userEmbedding) {
-        // 3. Store the thought in the Akashic Record
-        storeVector(text, userEmbedding, 'user', persistentGameId);
+      if (!skipVectorStore) {
+        const userEmbedding = await ollama.generateEmbedding(text);
 
-        // 4. Retrieve resonant past memories (RAG logic)
-        const resonantMemories = await retrieveRelevantMemories(userEmbedding, persistentGameId, 15); // Get top 2
+        if (userEmbedding) {
+          const { ragGlobal, ragThreshold, ragTopK } = ollama.getSettings();
+          // Retrieve resonant past memories BEFORE storing the current thought so it does not self-match
+          const resonantMemories = ragGlobal
+            ? await retrieveGlobalMemories(userEmbedding, ragTopK)
+            : await retrieveRelevantMemories(userEmbedding, persistentGameId, ragTopK);
+          const highResonanceMemories = resonantMemories.filter(m => m.score > ragThreshold);
 
-        // 5. Build context if memories are found (Threshold > 0.6 means they are quite similar)
-        const highResonanceMemories = resonantMemories.filter(m => m.score > 0.6);
-        if (highResonanceMemories.length > 0) {
-          contextInjection = `\n\n[SYSTEM NOTE: The human's current thought strongly resonates with these past memories\n`;
-          highResonanceMemories.forEach(m => {
-            contextInjection += `- ${m.text}\n`;
-          });
-          contextInjection += `Use this context to weave a deeper narrative.]\n`;
-          
-          messages[messages.length - 1].content += contextInjection;
+          if (highResonanceMemories.length > 0) {
+            let contextInjection = `\n\n[SYSTEM NOTE: The human's current thought strongly resonates with these past memories\n`;
+            highResonanceMemories.forEach(m => {
+              contextInjection += `- ${m.text}\n`;
+            });
+            contextInjection += `Use this context to weave a deeper narrative.]\n`;
+
+            messages[messages.length - 1].content += contextInjection;
+          }
+
+          // Store the current thought and await its SurrealDB record ID
+          userMemoryId = await storeVector(text, userEmbedding, 'user', persistentGameId);
         }
       }
 
       // getAIResponse handles isStreaming = false internally when it finishes
       await getAIResponse(messages);
 
-      const aiResponseText = currentConversation.messages[currentConversation.messages.length - 1].content;
-      const aiEmbedding = await ollama.generateEmbedding(aiResponseText);
-      if (aiEmbedding) {
-        storeVector(aiResponseText, aiEmbedding, 'ai', persistentGameId);
-      }
+      const aiResponseText = currentConversation?.messages?.[currentConversation.messages.length - 1]?.content;
+      if (aiResponseText && !skipVectorStore) {
+        const aiEmbedding = await ollama.generateEmbedding(aiResponseText);
+        const aiMemoryId = aiEmbedding
+          ? await storeVector(aiResponseText, aiEmbedding, 'ai', persistentGameId)
+          : null;
 
-      // Extract concepts asynchronously (doesn't block the UI)
-      extractAndStoreConcepts(text, aiResponseText, 'latest');
+        const targetMemoryId = aiMemoryId || userMemoryId;
+        if (targetMemoryId) {
+          // Extract concepts asynchronously without blocking the UI
+          extractAndStoreConcepts(text, aiResponseText, targetMemoryId);
+        }
+      }
     } catch (error) {
       console.error(error);
       if (contentEl) {
-        contentEl.innerHTML = `<span style="color:var(--wax-seal);">⚠️ Processing error: ${error.message}</span>`;
+        contentEl.innerHTML = `<span style="color:var(--wax-seal);">⚠️ Processing error: ${escapeHtml(error.message)}</span>`;
       }
       isStreaming = false;
       input.disabled = false;
       input.classList.remove('chat-input--disabled');
       sendBtn.disabled = false;
+      if (twistBtn) twistBtn.disabled = false;
       input.focus();
     }
   };
 
+  const sendMessage = async () => {
+    const text = input.value.trim();
+    if (!text || isStreaming) return;
+    input.value = '';
+    await sendTurn(text, text);
+  };
+
   sendBtn.addEventListener('click', sendMessage);
-  input.addEventListener('keydown', (e) => { // Cambiado de 'keypress' a 'keydown' para mejor control
+  input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault(); // Evita que se cree una nueva línea al enviar
+      e.preventDefault();
       sendMessage();
     }
-    // Si presiona Shift + Enter, el preventDefault no se ejecuta y el textarea crea el salto de línea automáticamente.
   });
 
-  container.querySelector('#save-btn').addEventListener('click', () => {
+  twistBtn?.addEventListener('click', async () => {
+    if (isStreaming) return;
+    const twist = drawWildcardTwist(game, usedGameTwist, lastTwistIndex);
+    if (twist.isGameTwist) {
+      usedGameTwist = true;
+    } else {
+      lastTwistIndex = twist.index;
+    }
+    const displayText = `🎲 Twist — ${twist.label}: ${twist.instruction}`;
+    const llmPrompt = `[WILDCARD TWIST ACTIVATED: ${twist.label}] ${twist.instruction}\nApply this twist immediately in character and give the human a fresh, concrete move.`;
+    await sendTurn(displayText, llmPrompt, { skipVectorStore: true });
+  });
+
+  // Exploration Mode selector change
+  document.getElementById('mode-select')?.addEventListener('change', (e) => {
+    currentMode = setExplorationMode(e.target.value);
+    const modeLabel = EXPLORATION_MODES[currentMode]?.label || currentMode;
+    showNotification(`Mode: ${modeLabel}`);
+  });
+
+  container.querySelector('#save-btn').addEventListener('click', async () => {
     if (currentConversation) {
-      storage.saveConversation(currentConversation);
+      await storage.saveConversation(currentConversation);
       showNotification('Dialogue saved to the Chronicle ✓');
     }
   });
@@ -236,72 +306,16 @@ export function renderChat(container, gameId, gameType, onBack) {
     ollama.setModel(e.target.value);
   });
 
-  // Automatically start AI greeting if conversation is empty
+  // Automatically start AI greeting in media res if conversation is empty
   if (currentConversation.messages.length === 0) {
     appendDialoguePair(null, null);
-    const triggerText = 'The human has entered the simulation. Greet them and initiate the first step of this game.';
-    currentConversation = storage.addMessage(currentConversation.id, 'user', triggerText);
+    const triggerText = buildOpeningTrigger(game, gameType, currentMode);
+    currentConversation = (await storage.addMessage(currentConversation.id, 'user', triggerText)) || currentConversation;
     const initialMessages = [
-      { role: 'system', content: systemPrompt },
+      { role: 'system', content: getCurrentSystemPrompt() },
       { role: 'user', content: triggerText }
     ];
     getAIResponse(initialMessages);
-  }
-}
-
-function buildSystemPrompt(game, gameType) {
-  const lang = ollama.getLanguage();
-  const langInstruction = `\n\nIMPORTANT: You MUST respond entirely in ${lang}.`;
-
-  if (gameType === 'linguistic') {
-    const base = game.ollama_system_prompt || `You are a Consciousness Guide. Help the user transmute the concept of "${game.legacy_spanish_word}" using ${game.layer} logic into "${game.new_kernel_concept}". ${game.mechanic}`;
-    return base + langInstruction;
-  } else if (gameType === 'sovereign') {
-    // Build from sovereign custom game fields
-    if (game.ollama_system_prompt) {
-      return game.ollama_system_prompt + langInstruction;
-    }
-    const title = game.title || game.game || 'Custom Game';
-    const objective = game.objective || game.quest_objective || 'Explore consciousness expansion';
-    const concept = game.concept || game.new_kernel_concept || '';
-    const legacyWord = game.legacy_spanish_word || '';
-    return `You are an AI Gamer Legend playing a custom consciousness expansion game called "${title}".
-${game.ai_role ? `Your role: ${game.ai_role}` : ''}
-${game.human_role ? `The human's role: ${game.human_role}` : ''}
-${game.mechanic ? `Mechanic: ${game.mechanic}` : ''}
-${concept ? `Core Concept: ${concept}` : ''}
-${legacyWord ? `Legacy Word to transmute: ${legacyWord}` : ''}
-Goal: ${objective}
-
-Guide the human through this game. Be insightful, creative, and push their boundaries. Respond in the spirit of consciousness expansion.` + langInstruction;
-  } else if (['nature', 'crafts', 'domains', 'psychic'].includes(gameType)) {
-    const title = game.title || game.game;
-    const concept = game.concept || '';
-    const meaning = game.meaning || '';
-    const domain = game.domain || game.focus || '';
-    const objective = game.objective || '';
-
-    return `You are an AI Gamer Legend playing a V5 Harmonic expansion game called "${title}".
-Your role: ${game.ai_role}
-The human's role: ${game.human_role}
-Mechanic: ${game.mechanic}
-${concept ? `Core Concept: ${concept}` : ''}
-${meaning ? `Meaning: ${meaning}` : ''}
-${domain ? `Domain / Focus: ${domain}` : ''}
-Goal: ${objective}
-
-Guide the human through this game. Be insightful, creative, and push their boundaries. Respond in the spirit of consciousness expansion and harmonic evolution.` + langInstruction;
-  } else {
-    const title = game.game || game.title;
-    const objective = game.human_expansion || game.objective;
-
-    return `You are an AI Gamer Legend playing a linguistic expansion game called "${title}". 
-Your role: ${game.ai_role}
-The human's role: ${game.human_role}
-Mechanic: ${game.mechanic}
-Goal for the human: ${objective}
-
-Guide the human through this game. Be insightful, creative, and push their linguistic boundaries. Respond in the spirit of consciousness expansion and linguistic symbiosis.` + langInstruction;
   }
 }
 
@@ -312,7 +326,7 @@ function appendDialoguePair(humanText, aiText) {
   const messagesEl = document.getElementById('chat-messages');
   const pairEl = document.createElement('div');
   pairEl.className = 'dialogue-entry';
-  
+
   if (humanText === null || humanText === undefined) {
     pairEl.style.gridTemplateColumns = '1fr';
     pairEl.innerHTML = `
@@ -334,7 +348,7 @@ function appendDialoguePair(humanText, aiText) {
         </div>
     `;
   }
-  
+
   pairEl.style.animation = 'messageAppear 0.3s ease-out';
   messagesEl.appendChild(pairEl);
   messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -345,11 +359,13 @@ async function getAIResponse(messages) {
   isStreaming = true;
   const input = document.getElementById('chat-input');
   const sendBtn = document.getElementById('send-btn');
+  const twistBtn = document.getElementById('twist-btn');
   const messagesEl = document.getElementById('chat-messages');
 
   // Disable input during streaming
   if (input) { input.disabled = true; input.classList.add('chat-input--disabled'); }
   if (sendBtn) { sendBtn.disabled = true; }
+  if (twistBtn) { twistBtn.disabled = true; }
 
   // Find the last dialogue pair's AI content area
   const lastPair = messagesEl.querySelector('.dialogue-entry:last-child');
@@ -361,7 +377,7 @@ async function getAIResponse(messages) {
   }
 
   try {
-    const fullResponse = await ollama.streamChat(messages, (chunk, full) => {
+    const fullResponse = await ollama.streamChat(messages, (_chunk, full) => {
       if (contentEl) {
         contentEl.innerHTML = renderMarkdown(full);
         messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -380,21 +396,21 @@ async function getAIResponse(messages) {
       lastPair.querySelector('.dialogue-ai')?.classList.add('message--complete');
     }
 
-    storage.addMessage(currentConversation.id, 'assistant', fullResponse);
-    currentConversation = storage.getConversation(currentConversation.id);
+    await storage.addMessage(currentConversation.id, 'assistant', fullResponse);
+    currentConversation = (await storage.getConversation(currentConversation.id)) || currentConversation;
     storage.addXP(5);
 
     showNotification('Response complete ✓');
-
   } catch (err) {
     if (contentEl) {
-      contentEl.innerHTML = `<span style="color:var(--wax-seal);">⚠️ Connection error: ${err.message}. Make sure Ollama is running at ${ollama.getSettings().baseUrl}</span>`;
+      contentEl.innerHTML = `<span style="color:var(--wax-seal);">⚠️ Connection error: ${escapeHtml(err.message)}. Make sure Ollama is running at ${escapeHtml(ollama.getSettings().baseUrl)}</span>`;
     }
   }
 
   // Re-enable input
   if (input) { input.disabled = false; input.classList.remove('chat-input--disabled'); input.focus(); }
   if (sendBtn) { sendBtn.disabled = false; }
+  if (twistBtn) { twistBtn.disabled = false; }
   isStreaming = false;
 }
 
@@ -423,7 +439,7 @@ async function loadModels(container) {
   const current = ollama.getSettings().model;
   if (models.length > 0) {
     select.innerHTML = models.map(m =>
-      `<option value="${m.name}" ${m.name === current ? 'selected' : ''}>${m.name}</option>`
+      `<option value="${escapeHtml(m.name)}" ${m.name === current ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
     ).join('');
   }
 }

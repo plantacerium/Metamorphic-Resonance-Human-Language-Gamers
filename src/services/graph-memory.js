@@ -13,15 +13,17 @@ export async function storeGraphMemory(text, embedding, role, gameId) {
         return fallbackStore(text, embedding, role, gameId);
     }
     try {
-        await invoke('graph_store_memory', {
+        const memoryId = await invoke('graph_store_memory', {
             text,
             embedding,
             role,
             gameId: String(gameId)
         });
-        console.log(`🌀 Stored memory in SurrealDB for game ${gameId}`);
+        console.log(`🌀 Stored memory in SurrealDB for game ${gameId}: ${memoryId}`);
+        return memoryId;
     } catch (e) {
         console.error("Failed to store graph memory:", e);
+        return null;
     }
 }
 

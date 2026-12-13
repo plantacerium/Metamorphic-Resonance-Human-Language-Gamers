@@ -5,7 +5,7 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
-import { chat } from './ollama.js';
+import { chat, getSettings } from './ollama.js';
 
 const EXTRACTION_PROMPT = `You are a knowledge graph extraction engine. Analyze the following dialogue between a human and AI, and extract:
 1. Key concepts (nouns, ideas, themes, metaphors, abstract notions)
@@ -29,8 +29,11 @@ Rules:
  * @param {string} memoryId - The SurrealDB memory record ID (e.g. "memory:abc123")
  */
 export async function extractAndStoreConcepts(humanText, aiText, memoryId) {
-    if (!window.__TAURI_INTERNALS__) return;
-    
+    if (!window.__TAURI_INTERNALS__ || !memoryId) return;
+
+    const settings = getSettings();
+    if (!settings.conceptExtractionEnabled) return;
+
     try {
         const dialogueSnippet = `Human: ${humanText}\nAI: ${aiText}`;
         
@@ -39,7 +42,7 @@ export async function extractAndStoreConcepts(humanText, aiText, memoryId) {
             { role: 'user', content: dialogueSnippet }
         ];
 
-        const response = await chat(messages);
+        const response = await chat(messages, settings.extractionModel || undefined);
         
         if (!response) {
             console.warn('🧠 Concept extraction: empty LLM response');

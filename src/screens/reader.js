@@ -1,23 +1,34 @@
 /**
  * Meditations Screen — Dialogue Viewer & Chat Continuation
- * Displays saved conversations and allows continuing them
+ * Displays saved conversations and allows continuing them with GraphRAG memory
  */
 import * as storage from '../services/storage.js';
 import * as ollama from '../services/ollama.js';
 import { renderMarkdown } from '../services/markdown.js';
-import { getGameById, getLinguisticGameById, getLayerEmoji } from '../data/games.js';
-import { getSovereignGameById } from '../services/sovereign.js';
+import { escapeHtml } from '../services/sanitize.js';
+import { getGameById, getLayerEmoji } from '../data/games.js';
+import { storeGraphMemory, retrieveRelevantMemories, retrieveGlobalMemories, deleteGameMemories } from '../services/graph-memory.js';
+import { extractAndStoreConcepts } from '../services/concept-extractor.js';
 
 let isStreaming = false;
 
-export function renderReader(container, dialogueId, onBack, onNavigate) {
-  const conversations = storage.getConversations();
-
+export async function renderReader(container, dialogueId, onBack, onNavigate) {
   if (dialogueId) {
-    renderDialogueView(container, dialogueId, onBack, onNavigate);
+    await renderDialogueView(container, dialogueId, onBack, onNavigate);
   } else {
+    const conversations = await storage.getConversations();
     renderDialogueList(container, conversations, onBack, onNavigate);
   }
+}
+
+function getPersistentGameId(conv) {
+  return `${conv.gameType || 'synapse'}_${conv.gameId}`;
+}
+
+function resolveConvIcon(conv) {
+  return escapeHtml(
+    conv.icon || (conv.gameType === 'linguistic' ? getLayerEmoji(conv.module) : (getGameById(conv.gameId)?.icon || '🔮'))
+  );
 }
 
 function renderDialogueList(container, conversations, onBack, onNavigate) {
@@ -46,22 +57,22 @@ function renderDialogueList(container, conversations, onBack, onNavigate) {
       ` : `
         <ul class="dialogue-list" id="dialogue-list">
           ${conversations.map(conv => `
-            <li class="dialogue-list-item" data-conv-id="${conv.id}">
+            <li class="dialogue-list-item" data-conv-id="${escapeHtml(conv.id)}">
               <div class="wax-seal wax-seal--gold" style="width:40px;height:40px;font-size:1rem;">
-                ${conv.icon || (conv.gameType === 'linguistic' ? getLayerEmoji(conv.module) : (getGameById(conv.gameId)?.icon || '🔮'))}
+                ${resolveConvIcon(conv)}
               </div>
               <div style="flex:1;">
                 <div class="dialogue-list-title-container" style="display:flex; align-items:center; gap:var(--space-sm);">
-                  <span class="dialogue-list-title" data-conv-id="${conv.id}">${conv.gameTitle || 'Untitled Meditation'}</span>
-                  <button class="btn btn--small rename-btn" data-conv-id="${conv.id}" title="Rename" style="font-size:0.65rem; padding:2px 6px;">✎</button>
+                  <span class="dialogue-list-title" data-conv-id="${escapeHtml(conv.id)}">${escapeHtml(conv.gameTitle || 'Untitled Meditation')}</span>
+                  <button class="btn btn--small rename-btn" data-conv-id="${escapeHtml(conv.id)}" title="Rename" style="font-size:0.65rem; padding:2px 6px;">✎</button>
                 </div>
                 <div class="dialogue-list-meta">
-                  ${conv.module || ''} · ${conv.messages?.length || 0} messages · ${formatDate(conv.createdAt)}
+                  ${escapeHtml(conv.module || '')} · ${conv.messages?.length || 0} messages · ${escapeHtml(formatDate(conv.createdAt))}
                 </div>
               </div>
               <div style="display:flex; gap:var(--space-xs);">
-                <button class="btn btn--small export-single-btn" data-conv-id="${conv.id}" title="Export">📁</button>
-                <button class="btn btn--small delete-btn" data-conv-id="${conv.id}" title="Delete" style="color:var(--wax-seal);">✕</button>
+                <button class="btn btn--small export-single-btn" data-conv-id="${escapeHtml(conv.id)}" title="Export">📁</button>
+                <button class="btn btn--small delete-btn" data-conv-id="${escapeHtml(conv.id)}" title="Delete" style="color:var(--wax-seal);">✕</button>
               </div>
             </li>
           `).join('')}
@@ -89,7 +100,7 @@ function renderDialogueList(container, conversations, onBack, onNavigate) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = btn.dataset.convId;
-      const titleEl = container.querySelector(`.dialogue-list-title[data-conv-id="${id}"]`);
+      const titleEl = container.querySelector(`.dialogue-list-title[data-conv-id="${CSS.escape(id)}"]`);
       if (!titleEl) return;
       const currentTitle = titleEl.textContent;
       const input = document.createElement('input');
@@ -101,34 +112,51 @@ function renderDialogueList(container, conversations, onBack, onNavigate) {
       input.focus();
       input.select();
 
-      const save = () => {
+      let saved = false;
+      const save = async () => {
+        if (saved) return;
+        saved = true;
         const newTitle = input.value.trim() || currentTitle;
-        storage.updateConversationTitle(id, newTitle);
-        renderDialogueList(container, storage.getConversations(), onBack, onNavigate);
+        await storage.updateConversationTitle(id, newTitle);
+        renderDialogueList(container, await storage.getConversations(), onBack, onNavigate);
       };
       input.addEventListener('blur', save);
-      input.addEventListener('keypress', (ev) => { if (ev.key === 'Enter') save(); });
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          save();
+        }
+      });
     });
   });
 
   // Delete buttons
   container.querySelectorAll('.delete-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.convId;
       if (confirm('Delete this meditation from the Chronicle?')) {
-        storage.deleteConversation(id);
-        renderDialogueList(container, storage.getConversations(), onBack, onNavigate);
+        const conv = await storage.getConversation(id);
+        await storage.deleteConversation(id);
+        const remaining = await storage.getConversations();
+        if (conv) {
+          const persistentGameId = getPersistentGameId(conv);
+          const stillReferenced = remaining.some(c => getPersistentGameId(c) === persistentGameId);
+          if (!stillReferenced) {
+            await deleteGameMemories(persistentGameId);
+          }
+        }
+        renderDialogueList(container, remaining, onBack, onNavigate);
       }
     });
   });
 
   // Export single
   container.querySelectorAll('.export-single-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = btn.dataset.convId;
-      const conv = storage.getConversation(id);
+      const conv = await storage.getConversation(id);
       if (conv) exportConversation(conv);
     });
   });
@@ -139,8 +167,8 @@ function renderDialogueList(container, conversations, onBack, onNavigate) {
   });
 }
 
-function renderDialogueView(container, dialogueId, onBack, onNavigate) {
-  const conv = storage.getConversation(dialogueId);
+async function renderDialogueView(container, dialogueId, onBack, onNavigate) {
+  const conv = await storage.getConversation(dialogueId);
 
   if (!conv) {
     container.innerHTML = `
@@ -158,6 +186,7 @@ function renderDialogueView(container, dialogueId, onBack, onNavigate) {
 
   // Build the system prompt for continuing chat
   const systemPrompt = buildContinuationPrompt(conv);
+  const persistentGameId = getPersistentGameId(conv);
 
   container.innerHTML = `
     <div class="scroll-container reader-container">
@@ -166,10 +195,10 @@ function renderDialogueView(container, dialogueId, onBack, onNavigate) {
 
       <div class="ornate-header">
         <div style="display:flex; align-items:center; justify-content:center; gap:var(--space-sm);">
-          <h1 id="meditation-title" style="cursor:pointer;" title="Click to rename">${conv.gameTitle || 'Meditation'}</h1>
+          <h1 id="meditation-title" style="cursor:pointer;" title="Click to rename">${escapeHtml(conv.gameTitle || 'Meditation')}</h1>
           <span style="font-size:0.8rem; color:var(--ink-light); cursor:pointer;" id="rename-title-btn">✎</span>
         </div>
-        <p class="subtitle">${conv.module || ''} · ${formatDate(conv.createdAt)} · ${conv.messages.length} exchanges</p>
+        <p class="subtitle">${escapeHtml(conv.module || '')} · ${escapeHtml(formatDate(conv.createdAt))} · ${conv.messages.length} exchanges</p>
       </div>
 
       <!-- Temporal Navigation -->
@@ -196,12 +225,12 @@ function renderDialogueView(container, dialogueId, onBack, onNavigate) {
       <div class="module-section">
         <div class="module-section-header">
           <div class="wax-seal wax-seal--gold" style="width:44px;height:44px;">
-            ${conv.icon || (conv.gameType === 'linguistic' ? getLayerEmoji(conv.module) : (getGameById(conv.gameId)?.icon || '🔮'))}
+            ${resolveConvIcon(conv)}
           </div>
           <div>
-            <h3 style="margin:0;">${conv.gameTitle}</h3>
+            <h3 style="margin:0;">${escapeHtml(conv.gameTitle)}</h3>
             <div class="module-section-meta">
-              Meditation session: ${formatDate(conv.createdAt)} | Duration: ${calculateDuration(conv)}
+              Meditation session: ${escapeHtml(formatDate(conv.createdAt))} | Duration: ${escapeHtml(calculateDuration(conv))}
             </div>
           </div>
         </div>
@@ -247,14 +276,21 @@ function renderDialogueView(container, dialogueId, onBack, onNavigate) {
       input.focus();
       input.select();
 
-      const save = () => {
+      let saved = false;
+      const save = async () => {
+        if (saved) return;
+        saved = true;
         const newTitle = input.value.trim() || current;
-        storage.updateConversationTitle(dialogueId, newTitle);
-        // Re-render
-        renderDialogueView(container, dialogueId, onBack, onNavigate);
+        await storage.updateConversationTitle(dialogueId, newTitle);
+        await renderDialogueView(container, dialogueId, onBack, onNavigate);
       };
       input.addEventListener('blur', save);
-      input.addEventListener('keypress', (ev) => { if (ev.key === 'Enter') save(); });
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          save();
+        }
+      });
     };
 
     titleEl.addEventListener('click', startRename);
@@ -277,7 +313,7 @@ function renderDialogueView(container, dialogueId, onBack, onNavigate) {
     continueSendBtn.disabled = true;
 
     // Add user message to storage
-    storage.addMessage(conv.id, 'user', text);
+    await storage.addMessage(conv.id, 'user', text);
 
     // Add new dialogue pair to DOM
     const pairsEl = container.querySelector('#dialogue-pairs');
@@ -300,19 +336,42 @@ function renderDialogueView(container, dialogueId, onBack, onNavigate) {
 
     const contentEl = pairEl.querySelector('.dialogue-ai-content');
 
-    // Get updated conversation for full message history
-    const updatedConv = storage.getConversation(conv.id);
-
-    const messages = [
-      { role: 'system', content: systemPrompt },
-      ...updatedConv.messages.map(m => ({
-        role: m.role === 'human' ? 'user' : m.role,
-        content: m.content,
-      })),
-    ];
-
     try {
-      const fullResponse = await ollama.streamChat(messages, (chunk, full) => {
+      // Get updated conversation for full message history
+      const updatedConv = await storage.getConversation(conv.id);
+
+      const messages = [
+        { role: 'system', content: systemPrompt },
+        ...(updatedConv?.messages || []).map(m => ({
+          role: m.role === 'human' ? 'user' : m.role,
+          content: m.content,
+        })),
+      ];
+
+      // GraphRAG: embed user message, retrieve prior resonant memories, then store vector
+      const userEmbedding = await ollama.generateEmbedding(text);
+      let userMemoryId = null;
+
+      if (userEmbedding) {
+        const { ragGlobal, ragThreshold, ragTopK } = ollama.getSettings();
+        const resonantMemories = ragGlobal
+          ? await retrieveGlobalMemories(userEmbedding, ragTopK)
+          : await retrieveRelevantMemories(userEmbedding, persistentGameId, ragTopK);
+        const highResonanceMemories = resonantMemories.filter(m => m.score > ragThreshold);
+
+        if (highResonanceMemories.length > 0) {
+          let contextInjection = `\n\n[SYSTEM NOTE: The human's current thought strongly resonates with these past memories\n`;
+          highResonanceMemories.forEach(m => {
+            contextInjection += `- ${m.text}\n`;
+          });
+          contextInjection += `Use this context to weave a deeper narrative.]\n`;
+          messages[messages.length - 1].content += contextInjection;
+        }
+
+        userMemoryId = await storeGraphMemory(text, userEmbedding, 'user', persistentGameId);
+      }
+
+      const fullResponse = await ollama.streamChat(messages, (_chunk, full) => {
         if (contentEl) {
           contentEl.innerHTML = renderMarkdown(full);
           pairEl.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -329,14 +388,23 @@ function renderDialogueView(container, dialogueId, onBack, onNavigate) {
       // Completion animation
       pairEl.querySelector('.dialogue-ai')?.classList.add('message--complete');
 
-      storage.addMessage(conv.id, 'assistant', fullResponse);
+      await storage.addMessage(conv.id, 'assistant', fullResponse);
       storage.addXP(5);
 
-      showNotification('Response complete ✓');
+      const aiEmbedding = await ollama.generateEmbedding(fullResponse);
+      const aiMemoryId = aiEmbedding
+        ? await storeGraphMemory(fullResponse, aiEmbedding, 'ai', persistentGameId)
+        : null;
 
+      const targetMemoryId = aiMemoryId || userMemoryId;
+      if (targetMemoryId) {
+        extractAndStoreConcepts(text, fullResponse, targetMemoryId);
+      }
+
+      showNotification('Response complete ✓');
     } catch (err) {
       if (contentEl) {
-        contentEl.innerHTML = `<span style="color:var(--wax-seal);">⚠️ ${err.message}</span>`;
+        contentEl.innerHTML = `<span style="color:var(--wax-seal);">⚠️ ${escapeHtml(err.message)}</span>`;
       }
     }
 
@@ -349,7 +417,8 @@ function renderDialogueView(container, dialogueId, onBack, onNavigate) {
 
   continueSendBtn?.addEventListener('click', sendContinuation);
   continueInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && ! e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
       sendContinuation();
     }
   });
@@ -403,7 +472,7 @@ function renderDialoguePair(pair) {
 
       ${vocab ? `
         <div class="vocab-badge">
-          <div class="vocab-badge-label">+New Vocabulary: ${vocab}</div>
+          <div class="vocab-badge-label">+New Vocabulary: ${escapeHtml(vocab)}</div>
         </div>
       ` : '<div class="vocab-badge"><div class="vocab-badge-label">⊛</div></div>'}
 
@@ -446,8 +515,8 @@ function exportConversation(conv) {
   downloadFile(data, filename, 'application/json');
 }
 
-function exportAllConversations() {
-  const all = storage.getConversations();
+async function exportAllConversations() {
+  const all = await storage.getConversations();
   if (all.length === 0) {
     alert('No meditations to export.');
     return;

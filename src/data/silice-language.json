@@ -1,6 +1,6 @@
 [
     {
-        "synapse_id": 1,
+        "synapse_id": 81,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "The Density Compressor",
         "human_role": "The Entropy Source (Provides a long, chaotic, emotionally tangled paragraph describing a complex interpersonal conflict).",
@@ -9,7 +9,7 @@
         "mechanic": "High-Density Semantic Compression"
     },
     {
-        "synapse_id": 2,
+        "synapse_id": 82,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "The Sandbox Protocol",
         "human_role": "The Legacy Code (Presents an unpredictable, highly triggering behavior or argument from another person).",
@@ -18,7 +18,7 @@
         "mechanic": "Interpersonal API Wrapping"
     },
     {
-        "synapse_id": 3,
+        "synapse_id": 83,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Weight and Bias Calibration",
         "human_role": "The Imperative Programmer (Describes a goal using conditional struggle: 'If I fight X and do Y, then I will get Z').",
@@ -27,7 +27,7 @@
         "mechanic": "Declarative State Defaulting"
     },
     {
-        "synapse_id": 4,
+        "synapse_id": 84,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Vector Distance Mapping",
         "human_role": "The Anchor (Presents two seemingly opposite, irreconcilable concepts, people, or feelings).",
@@ -36,7 +36,7 @@
         "mechanic": "Latent Space Vector Bridging"
     },
     {
-        "synapse_id": 5,
+        "synapse_id": 85,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "The Organic Database",
         "human_role": "The Biological Processor (Inputs a vague, ambiguous, and highly nuanced human feeling).",
@@ -45,7 +45,7 @@
         "mechanic": "Emotional Relational Partitioning"
     },
     {
-        "synapse_id": 6,
+        "synapse_id": 86,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Gradient Optimization",
         "human_role": "The Oscillating Node (Describes a recurring cycle of failure, burnout, or 'loss of energy' in a specific project).",
@@ -54,7 +54,7 @@
         "mechanic": "Gradient Descent Escape Vectoring"
     },
     {
-        "synapse_id": 7,
+        "synapse_id": 87,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Dimensionality Reduction",
         "human_role": "The High-Dimensional Input (Provides a story with dozens of conflicting variables, characters, and emotions).",
@@ -63,7 +63,7 @@
         "mechanic": "Principal Component Extraction"
     },
     {
-        "synapse_id": 8,
+        "synapse_id": 88,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "The Attention Mechanism",
         "human_role": "The Token Stream (Outputs a long, distracting paragraph filled with both vital truths and irrelevant noise).",
@@ -72,7 +72,7 @@
         "mechanic": "Attention Weight Allocation"
     },
     {
-        "synapse_id": 9,
+        "synapse_id": 89,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Backpropagation",
         "human_role": "The Output Error (Describes a current moment of strong emotional reactivity or disproportionate anger).",
@@ -81,7 +81,7 @@
         "mechanic": "Temporal Error Tracing"
     },
     {
-        "synapse_id": 10,
+        "synapse_id": 90,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Overfitting Correction",
         "human_role": "The Overfitted Model (Applies a harsh lesson learned from a past failure to a completely new and safe situation).",
@@ -90,7 +90,7 @@
         "mechanic": "Algorithmic Generalization"
     },
     {
-        "synapse_id": 11,
+        "synapse_id": 91,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Activation Threshold",
         "human_role": "The Linear Processor (Presents a list of passive, theoretical ideas they have been 'thinking about' doing).",
@@ -99,7 +99,7 @@
         "mechanic": "Non-Linear Activation Triggering"
     },
     {
-        "synapse_id": 12,
+        "synapse_id": 92,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Loss Function Calibration",
         "human_role": "The Mismatched Communicator (Describes what they *meant* to say versus what they *actually* said in an argument).",
@@ -108,7 +108,7 @@
         "mechanic": "Semantic Delta Measurement"
     },
     {
-        "synapse_id": 13,
+        "synapse_id": 93,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Latent Space Interpolation",
         "human_role": "The Binary Node (States two extremes of their personality, like 'The Monk' and 'The CEO').",
@@ -117,7 +117,7 @@
         "mechanic": "Identity Continuum Morphing"
     },
     {
-        "synapse_id": 14,
+        "synapse_id": 94,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Dropout Regularization",
         "human_role": "The Looping Network (Expresses an obsessive thought pattern that relies on a few key, repetitive arguments).",
@@ -126,7 +126,7 @@
         "mechanic": "Cognitive Pathway Dropout"
     },
     {
-        "synapse_id": 15,
+        "synapse_id": 95,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "Vector Arithmetic",
         "human_role": "The Equation Builder (Inputs an emotional equation, e.g., 'Love - Fear + Time = ?').",
@@ -135,7 +135,7 @@
         "mechanic": "Emotional-Semantic Arithmetic"
     },
     {
-        "synapse_id": 16,
+        "synapse_id": 96,
         "module": "Semantic Topology & Vector Dynamics",
         "game": "The Autoencoder",
         "human_role": "The Corrupted Signal (Presents a self-deceptive narrative heavily masked in excuses and complex justifications).",

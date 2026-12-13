@@ -5,10 +5,10 @@
 import {
   getAllModules, allLinguisticGames, LINGUISTIC_LAYERS, getLayerEmoji,
   getSovereignCategories,
-  allSynapseGames, allBhhcsGames, allRootsGames,
+  allBhhcsGames, allRootsGames,
   allNatureGames, allCraftsGames, allDomainsGames, allPsychicGames,
-  getBhhcsModules, getRootsModules,
 } from '../data/games.js';
+import { escapeHtml } from '../services/sanitize.js';
 
 // ─── Tab Definitions ───
 const TABS = [
@@ -46,7 +46,7 @@ export function renderMenu(container, onStartGame) {
           <button class="btn tab-btn ${i === 0 ? 'active btn--primary' : ''}" data-tab="${t.id}" id="tab-${t.id}">${t.icon ? t.icon + ' ' : ''}${t.label}</button>
         `).join('')}
         ${sovereignCats.map(cat => `
-          <button class="btn tab-btn" data-tab="sov-${cat.id}" id="tab-sov-${cat.id}" title="${cat.description || cat.name}">${cat.icon} ${cat.name}</button>
+          <button class="btn tab-btn" data-tab="sov-${escapeHtml(cat.id)}" id="tab-sov-${escapeHtml(cat.id)}" title="${escapeHtml(cat.description || cat.name)}">${escapeHtml(cat.icon)} ${escapeHtml(cat.name)}</button>
         `).join('')}
       </div>
 
@@ -142,7 +142,7 @@ export function renderMenu(container, onStartGame) {
 
       <!-- ═══ SOVEREIGN CATEGORY TABS ═══ -->
       ${sovereignCats.map(cat => `
-        <div id="sov-${cat.id}-tab" class="tab-content" style="display:none;">
+        <div id="sov-${escapeHtml(cat.id)}-tab" class="tab-content" style="display:none;">
           <div class="module-grid">
             ${cat.games.length === 0 ? `
               <div style="grid-column:1/-1; text-align:center; padding:var(--space-2xl); color:var(--ink-faded); font-style:italic;">
@@ -463,25 +463,25 @@ function renderSovereignCard(game, cat) {
   const title = game.title || game.game || game.id;
   const desc = game.objective || game.meaning || game.mechanic || '';
   return `
-    <div class="parchment-card sovereign-game-card" data-game-id="${game.id}" style="cursor:pointer;">
+    <div class="parchment-card sovereign-game-card" data-game-id="${escapeHtml(game.id)}" style="cursor:pointer;">
       <div class="module-card-header">
-        <div class="wax-seal wax-seal--gold">${game.icon || cat.icon || '🎮'}</div>
+        <div class="wax-seal wax-seal--gold">${escapeHtml(game.icon || cat.icon || '🎮')}</div>
         <div>
-          <div class="module-card-title">${title}</div>
+          <div class="module-card-title">${escapeHtml(title)}</div>
           <div class="module-card-meta">
             <span class="layer-tag layer-tag--sovereign">SOVEREIGN</span>
-            ${game.id}
+            ${escapeHtml(game.id)}
           </div>
         </div>
       </div>
-      ${game.concept ? `<p style="margin-top:var(--space-xs);"><strong style="color:var(--ink-brown);">${game.concept}</strong></p>` : ''}
+      ${game.concept ? `<p style="margin-top:var(--space-xs);"><strong style="color:var(--ink-brown);">${escapeHtml(game.concept)}</strong></p>` : ''}
       ${game.legacy_spanish_word ? `
         <p style="margin-top:var(--space-xs);">
-          <strong style="color:var(--ink-brown);">${game.legacy_spanish_word}</strong> →
-          <em>${game.new_kernel_concept || ''}</em>
+          <strong style="color:var(--ink-brown);">${escapeHtml(game.legacy_spanish_word)}</strong> →
+          <em>${escapeHtml(game.new_kernel_concept || '')}</em>
         </p>
       ` : ''}
-      <p class="module-card-desc" style="margin-top:var(--space-xs);">${desc}</p>
+      <p class="module-card-desc" style="margin-top:var(--space-xs);">${escapeHtml(desc)}</p>
     </div>
   `;
 }

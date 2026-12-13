@@ -3,16 +3,7 @@
  * Converts markdown text to safe HTML for chat messages
  */
 
-/**
- * Escape HTML entities to prevent XSS in user input
- */
-function escapeHtml(text) {
-    return text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from './sanitize.js';
 
 /**
  * Convert markdown text to HTML

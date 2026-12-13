@@ -21,14 +21,16 @@ export function cosineSimilarity(vecA, vecB) {
  * Saves a message and its vector into the Record.
  */
 export function storeVector(text, embedding, role, gameId) {
+    const id = `mem_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     akashicRecords.push({
-        id: Date.now(),
+        id,
         gameId,
         role,
         text,
         embedding
     });
     console.log(`🌀 Stored new memory vector. Total records: ${akashicRecords.length}`);
+    return id;
 }
 
 /**

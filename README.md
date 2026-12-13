@@ -43,67 +43,74 @@
 
 ```
 Frontend (Vite + Vanilla JS)
-  chat.js          -- Dialogue interface with RAG-augmented context
-  brystal.js       -- 3D polyhedral graph visualization (Sigma.js + Graphology)
+  chat.js              -- Dialogue interface with RAG, Exploration Modes, and Wildcard Twists
+  reader.js            -- Meditation history and GraphRAG continuation
+  brystal.js           -- 3D polyhedral graph visualization (Sigma.js + Graphology, browser fallback)
+  prompt-engine.js     -- Layer voice palettes, 3-phase gameplay loop, modes, and twist cards
   concept-extractor.js -- LLM-driven entity extraction for GraphRAG
+  storage.js           -- Conversation persistence via SurrealDB (localStorage fallback)
+  backup.js            -- Unified full backup/restore and SurrealDB telemetry
           |
           | Tauri v2 IPC (invoke)
           v
 Backend (Rust)
-  lib.rs           -- Ollama HTTP proxy with streaming (reqwest + Channel)
-  graphdb.rs       -- SurrealDB embedded engine (SurrealKV)
+  lib.rs               -- Ollama HTTP/streaming proxy (validated loopback/LAN URLs)
+  graphdb.rs           -- SurrealDB embedded engine (SurrealKV)
           |
           v
 Storage: SurrealDB (local, no server)
-  memory           -- Chat messages with 768-dim vector embeddings (HNSW index)
-  concept          -- Extracted entities from dialogue
-  mentions         -- Relations: memory -> concept
-  related_to       -- Relations: concept -> concept
+  memory               -- Chat messages with 768-dim vector embeddings (HNSW index)
+  concept              -- Extracted entities from dialogue
+  mentions             -- Relations: memory -> concept
+  related_to           -- Relations: concept -> concept
+  conversation         -- Persisted chat sessions and message history
 
 LLM: Ollama (local)
-  Chat model       -- gemma3 (configurable)
-  Embedding model  -- embeddinggemma (768 dimensions, configurable)
+  Chat model           -- gemma3 (configurable, with presets, num_ctx, repeat_penalty)
+  Embedding model      -- embeddinggemma (768 dimensions, verified via 3-layer diagnostics)
 ```
 
-### RAG Pipeline
+### RAG Pipeline and Gameplay Loop
 
-1. User sends a message.
-2. The message is embedded via Ollama and stored in SurrealDB with an HNSW vector index.
-3. Before the AI responds, SurrealDB performs a cosine similarity search to retrieve resonant past memories.
-4. High-similarity memories (score > 0.6) are injected into the system prompt as context.
-5. The AI responds with awareness of prior conversations.
-6. The AI response is also embedded and stored.
-7. A concept extraction pass runs asynchronously, parsing entities and relationships from the dialogue and storing them as graph edges in SurrealDB.
+1. Prompts are compiled dynamically by `prompt-engine.js` with layer-specific voice palettes, a 3-phase gameplay loop (*In Media Res*, *Friction & Mutation*, *Crystallization*), anti-patterns for local LLMs, and optional creative fields (`voice`, `opening_hook`, `constraints`, `twist`, `artifact`, `example_turn`, `bridge_concepts`).
+2. Players can switch **Exploration Modes** (`Playful`, `Socratic`, `Poetic`, `Challenger`) live or draw a **Wildcard Twist** mid-session.
+3. Each user turn is embedded via Ollama and matched against SurrealDB (`${gameType}_${gameId}` scoped or Cross-Game Global Resonance) using configurable `ragThreshold` and `ragTopK` before storing the current message.
+4. Both user and AI turns are stored in SurrealDB (`memory:<id>`), followed by an optional asynchronous concept extraction pass that creates `mentions` and `related_to` edges.
 
 ### Brystal (Neural Topology Viewer)
 
-Brystal visualizes the co-created knowledge graph. Nodes are memories and concepts; edges are mentions and semantic relationships. The layout algorithm maps connected components onto Platonic solids (tetrahedron, octahedron, cube, icosahedron, dodecahedron) or golden-ratio sphere distributions, depending on cluster size.
+Brystal visualizes the co-created knowledge graph. Nodes are memories and concepts; edges are `mentions` and `related_to` relationships. Connected components are mapped onto Platonic solids (tetrahedron, octahedron, cube, icosahedron, dodecahedron) or golden-ratio sphere distributions. When running in plain browser mode (`pnpm run dev`), Brystal renders a local preview graph from `vector-memory.js` and `localStorage` conversations.
 
 ---
 
-## Game Library (+888 Games)
+## Game Library (766 Games)
 
-### Linguistic Mapping (252 Games)
-Re-coding through ancient and modern linguistic frameworks:
+### Linguistic Mapping (227 Games)
+Re-coding across 9 linguistic layers (25 games per layer; Yoruba: 27):
 - Sanskrit, Chinese, Japanese -- Roots of being and silence.
 - Quantum -- The physics of consciousness.
 - German, French, Spanish -- Philosophy and art of living.
 - Yoruba, English -- Cosmology and global resonance.
 
-### Synapse Modules (240+ Games)
-Structured cognitive training: sensory grounding, micro-emotions, scientific simplification, singularity confrontation, creative synthesis.
+### Synapse Modules (256 Games)
+Structured cognitive training across 25 modules: sensory grounding, micro-emotions, scientific simplification, singularity confrontation, formal logic, narrative construction, creative synthesis.
 
-### BHHCS: Biomimetic Language
+### BHHCS: Biomimetic Language (61 Games)
 Re-wiring neural pathways using patterns found in nature and biological systems.
 
-### Roots: Future Figures & Silice Language
-Exploring the linguistic foundations of projected future scenarios and silicon-based consciousness.
+### Roots: Future Figures & Silice Language (96 Games)
+Exploring projected future scenarios (80 games) and silicon-based consciousness (16 games) across 31 modules.
 
-### V5: Integrated Harmonic (111 Games)
-Practical expansion: grounded practices, harmonic professions, sovereign domains, psychic birthrights.
+### V5: Integrated Harmonic (126 Games)
+Practical expansion across 4 sub-categories: Nature / Grounded Practices (20), Crafts / Harmonic Professions (20), Domains / Applied Systems (20), and Psychic Birthright (66).
 
-### Sovereign Forge
-Create your own games with custom system prompts, roles, and mechanics. Upload custom CSS themes.
+### System Control
+- **Forge**: Create custom schemas (v1.1 with creative prompt fields), categories, and games; search the 766 built-in games; restore hidden games; preview compiled system prompts live.
+- **Connection**: Auto-detect installed Ollama models, run 3-layer pipeline diagnostics (server latency, chat model availability, 768-dim embedding check), apply generation presets (`num_ctx`, `repeat_penalty`), and tune GraphRAG controls (Cross-Game Global Resonance, threshold, top-K, concept extraction toggle/model).
+- **Awareness**: Time tracking summary, weekly progress, category and top-game breakdowns, log reset, and mindful UI lock.
+- **Style**: 6 built-in CSS themes, downloadable CSS token template, and custom `.css` upload.
+- **Profile**: XP-based progression ranks, ecotype selector, and personal exploration intention.
+- **Data**: Live SurrealDB telemetry (`graph_stats`), unified full JSON backup/restore, and Brystal graph reset (`graph_clear_brain`, preserving conversations).
 
 Community modules: [MIT Memory Modules Sanctuary](https://github.com/plantacerium/Metamorphic-Resonance-Human-Language-Gamers-Memory-Modules)
 
@@ -115,22 +122,22 @@ Community modules: [MIT Memory Modules Sanctuary](https://github.com/plantaceriu
 
 | Component | Technology | Purpose |
 | :--- | :--- | :--- |
-| App Shell | Tauri 2 + Vite 6 | Native desktop, ~5MB binary |
+| App Shell | Tauri 2 + Vite 6 | Native desktop shell |
 | Intelligence | Ollama (local) | LLM chat and embeddings, no cloud dependency |
-| Graph Database | SurrealDB (SurrealKV) | Embedded vector search, graph relations, zero config |
+| Graph Database | SurrealDB (SurrealKV) | Embedded vector search, graph relations, conversation storage |
 | Visualization | Sigma.js + Graphology | WebGL graph rendering with polyhedral layouts |
-| Styling | Custom Parchment CSS | Ancient aesthetic, multiple themes, user-uploadable |
+| Styling | Custom Parchment CSS | Ancient aesthetic, 6 built-in themes, downloadable token template |
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
-- Node.js 20+ and pnpm
+- Node.js 20+ and pnpm (v11)
 - Rust toolchain (for Tauri builds)
 - Ollama installed and running
 
-### Installation
+### Installation and Commands
 
 ```bash
 cd Metamorphic-Resonance-Human-Language-Gamers
@@ -146,6 +153,12 @@ pnpm run tauri dev
 
 # Production build
 pnpm run tauri build
+
+# Run JS dataset, prompt-engine, and system service tests
+pnpm test
+
+# Run Rust backend tests
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 ---
@@ -154,31 +167,39 @@ pnpm run tauri build
 
 ```
 src/
-  main.js                 -- Router and app shell
+  main.js                 -- Router, startup migration, and System Control tabs
   style.css               -- Parchment design system
   screens/
-    chronicles.js          -- Game browser with tab categories
-    chat.js                -- AI dialogue with RAG context injection
-    brystal.js             -- Neural graph visualization
-    reader.js              -- Meditation reader
-    sovereign.js           -- Custom game creator
+    chronicles.js         -- Game browser with tab categories
+    chat.js               -- AI dialogue with RAG, Exploration Modes, and Wildcard Twists
+    brystal.js            -- Neural graph visualization (Tauri + browser preview fallback)
+    reader.js             -- Meditation reader and GraphRAG continuation
+    sovereign.js          -- Custom game/schema forge, built-in search, prompt preview
   services/
-    ollama.js              -- Ollama API client (chat, streaming, embeddings)
-    graph-memory.js        -- SurrealDB memory bridge
-    concept-extractor.js   -- LLM entity extraction for GraphRAG
-    polyhedron-layout.js   -- 3D geometric layout engine
-    storage.js             -- LocalStorage persistence
-    theme.js               -- Theme management
-    timetracker.js         -- Session time awareness
+    ollama.js             -- Ollama client (chat, streaming, embeddings, presets, diagnostics)
+    prompt-engine.js      -- Layer voice palettes, 3-phase loop, modes, twist deck
+    graph-memory.js       -- SurrealDB vector & global memory bridge
+    concept-extractor.js  -- LLM entity extraction for GraphRAG
+    polyhedron-layout.js  -- 3D geometric layout engine
+    storage.js            -- SurrealDB conversation persistence, XP ranks, ecotypes
+    backup.js             -- Unified backup/restore and SurrealDB telemetry
+    sanitize.js           -- HTML escaping utility
+    sovereign.js          -- Sovereign schema, categories, and hidden built-ins
+    theme.js              -- Theme management and downloadable CSS template
+    timetracker.js        -- Session time awareness and mindful UI lock
   data/
-    games.js               -- Game definitions (synapse, linguistic, BHHCS, roots)
-    v5_expansion.js        -- V5 harmonic games
+    games.js              -- Game definitions (synapse, linguistic, BHHCS, roots)
+    v5_expansion.js       -- V5 harmonic games
 src-tauri/
   src/
-    main.rs                -- Entry point
-    lib.rs                 -- Tauri commands (Ollama proxy, streaming)
-    graphdb.rs             -- SurrealDB integration (vector search, GraphRAG)
-  Cargo.toml               -- Rust dependencies
+    main.rs               -- Entry point
+    lib.rs                -- Tauri setup, validated Ollama proxy, streaming
+    graphdb.rs            -- SurrealDB integration (vector search, GraphRAG, stats, conversations)
+  Cargo.toml              -- Rust dependencies
+tests/
+  datasets.test.mjs       -- Dataset integrity and HTML escaping tests
+  prompt-engine.test.mjs  -- Voice palette, 3-phase prompt, and twist deck tests
+  system-services.test.mjs -- XP ranks, Ollama presets, CSS template, and backup validation tests
 ```
 
 ---

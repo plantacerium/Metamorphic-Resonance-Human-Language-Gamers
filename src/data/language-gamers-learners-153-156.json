@@ -1,6 +1,6 @@
 [
     {
-        "synapse_id": 153,
+        "synapse_id": 255,
         "module": "Narrative Construction",
         "game": "The Story Thread",
         "human_role": "The Inciting Incident (Starts a story with a single dramatic action).",
@@ -9,7 +9,7 @@
         "mechanic": "Inciting Incident Projection"
     },
     {
-        "synapse_id": 154,
+        "synapse_id": 256,
         "module": "Narrative Construction",
         "game": "Character Motivation",
         "human_role": "The Internal Actor (Describes a character's secret fear).",

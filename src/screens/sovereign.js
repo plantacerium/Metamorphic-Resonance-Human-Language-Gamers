@@ -3,7 +3,10 @@
  * Upload schemas, manage categories/topics, create games
  */
 import * as sovereign from '../services/sovereign.js';
-import { getAllModules, allSynapseGames, allLinguisticGames, allBhhcsGames, allRootsGames, allNatureGames, allCraftsGames, allDomainsGames, allPsychicGames, getBhhcsModules, getRootsModules } from '../data/games.js';
+import { escapeHtml } from '../services/sanitize.js';
+import { buildSystemPrompt, getExplorationMode } from '../services/prompt-engine.js';
+import { getLanguage } from '../services/ollama.js';
+import { getAllModules, allSynapseGames, allLinguisticGames, allBhhcsGames, allRootsGames, allNatureGames, allCraftsGames, allDomainsGames, allPsychicGames, getBhhcsModules, getRootsModules, getGameById } from '../data/games.js';
 
 let currentView = 'overview'; // 'overview' | 'category' | 'game-editor'
 let currentCategoryId = null;
@@ -40,6 +43,7 @@ function renderView(container) {
 function renderOverview(container) {
   const schema = sovereign.getSchema();
   const categories = sovereign.getCategories();
+  const hiddenIds = sovereign.getHiddenBuiltins();
   const totalGames = categories.reduce((sum, c) => sum + c.games.length, 0);
 
   container.innerHTML = `
@@ -66,7 +70,7 @@ function renderOverview(container) {
             <span class="sov-section-icon">📜</span>
             <div>
               <h3>Game Schema</h3>
-              <p class="sov-section-sub">${schema.name} v${schema.version} · ${schema.fields.length} fields</p>
+              <p class="sov-section-sub">${escapeHtml(schema.name)} v${escapeHtml(schema.version)} · ${schema.fields.length} fields</p>
             </div>
           </div>
           <div class="sov-section-actions">
@@ -78,8 +82,8 @@ function renderOverview(container) {
         <div class="sov-schema-preview" id="schema-preview">
           ${schema.fields.map(f => `
             <div class="sov-schema-field ${f.required ? 'sov-schema-field--required' : ''}">
-              <span class="sov-field-key">${f.key}</span>
-              <span class="sov-field-type">${f.type}</span>
+              <span class="sov-field-key">${escapeHtml(f.key)}</span>
+              <span class="sov-field-type">${escapeHtml(f.type)}</span>
               ${f.required ? '<span class="sov-field-badge">required</span>' : ''}
             </div>
           `).join('')}
@@ -127,6 +131,10 @@ function renderOverview(container) {
           </div>
         </div>
 
+        <div style="margin-bottom:var(--space-md);">
+          <input type="text" class="sov-form-input" id="builtin-search-input" placeholder="Search 766 built-in games or modules..." />
+        </div>
+
         <div id="builtin-browser" class="sov-builtin-browser">
           ${renderBuiltinSection('Synapse Modules', '🧠', getBuiltinModuleSummaries())}
           ${renderBuiltinSection('Linguistic Mapping', '🗣️', [{ name: 'Linguistic Games', count: getBuiltinGamesForId('_linguistic').length, id: '_linguistic' }])}
@@ -136,6 +144,34 @@ function renderOverview(container) {
           ${renderBuiltinSection('Crafts — Harmonic Professions', '⚒️', [{ name: 'Profession Scenarios', count: allCraftsGames.length, id: '_professions' }])}
           ${renderBuiltinSection('Domains — Applied Systems', '🌐', [{ name: 'Domain Scenarios', count: allDomainsGames.length, id: '_domains' }])}
           ${renderBuiltinSection('Psychic Birthright', '🔮', [{ name: 'Psychic Birthright', count: allPsychicGames.length, id: '_psychic' }])}
+        </div>
+
+        ${hiddenIds.length > 0 ? `
+          <div class="parchment-card sov-section" style="margin-top:var(--space-md);" id="hidden-builtins-panel">
+            <div class="sov-section-header">
+              <div class="sov-section-title">
+                <span class="sov-section-icon">🙈</span>
+                <div>
+                  <h3>Hidden Built-in Games (${hiddenIds.length})</h3>
+                  <p class="sov-section-sub">Restore games previously removed from the browser</p>
+                </div>
+              </div>
+              <button class="btn btn--small" id="restore-all-hidden-btn">↺ Restore All</button>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:var(--space-xs); margin-top:var(--space-sm);">
+              ${hiddenIds.map(hid => {
+                const match = getGameById(hid);
+                const label = match ? `${match.title || match.game} (${hid})` : String(hid);
+                return `
+                  <div style="display:flex; align-items:center; gap:6px; padding:4px 8px; border:1px solid var(--parchment-edge); border-radius:var(--radius-sm); background:var(--parchment-light); font-size:0.8rem;">
+                    <span>${escapeHtml(label)}</span>
+                    <button class="btn btn--small restore-hidden-btn" data-game-id="${escapeHtml(hid)}" style="padding:1px 6px; font-size:0.7rem;">↺ Restore</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
       </div>
 
       <div class="divider"><span class="divider-symbol">⚜️</span></div>
@@ -256,6 +292,51 @@ function renderOverview(container) {
     }
   });
 
+  // Built-in browser: Search filter
+  container.querySelector('#builtin-search-input')?.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    container.querySelectorAll('#builtin-browser .sov-builtin-group').forEach(group => {
+      let groupVisible = false;
+      group.querySelectorAll('.sov-builtin-item-wrapper').forEach(wrapper => {
+        const toggle = wrapper.querySelector('.sov-builtin-item-toggle');
+        const sourceId = toggle?.dataset.sourceId || '';
+        const modName = toggle?.textContent?.toLowerCase() || '';
+        if (!q) {
+          wrapper.style.display = '';
+          groupVisible = true;
+          return;
+        }
+        let matches = modName.includes(q);
+        if (!matches && sourceId) {
+          const games = getBuiltinGamesForId(sourceId);
+          matches = games.some(g =>
+            (g.title || g.game || '').toLowerCase().includes(q) ||
+            (g.concept || '').toLowerCase().includes(q) ||
+            (g.layer || '').toLowerCase().includes(q)
+          );
+        }
+        wrapper.style.display = matches ? '' : 'none';
+        if (matches) groupVisible = true;
+      });
+      group.style.display = groupVisible ? '' : 'none';
+    });
+  });
+
+  // Restore hidden built-ins
+  container.querySelectorAll('.restore-hidden-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      sovereign.unhideBuiltinGame(btn.dataset.gameId);
+      showNotification('✓ Built-in game restored');
+      renderView(container);
+    });
+  });
+
+  container.querySelector('#restore-all-hidden-btn')?.addEventListener('click', () => {
+    sovereign.clearHiddenBuiltins();
+    showNotification('✓ All hidden built-in games restored');
+    renderView(container);
+  });
+
   // Built-in browser: View Toggle (Accordion)
   container.querySelectorAll('.sov-builtin-item-toggle').forEach(el => {
     el.addEventListener('click', () => {
@@ -369,18 +450,18 @@ function renderOverview(container) {
 
 function renderCategoryCard(cat) {
   return `
-    <div class="parchment-card sov-category-card" data-category-id="${cat.id}" style="cursor:pointer;">
+    <div class="parchment-card sov-category-card" data-category-id="${escapeHtml(cat.id)}" style="cursor:pointer;">
       <div class="module-card-header">
-        <div class="wax-seal wax-seal--gold" style="font-size:1.6rem;">${cat.icon || '🔮'}</div>
+        <div class="wax-seal wax-seal--gold" style="font-size:1.6rem;">${escapeHtml(cat.icon || '🔮')}</div>
         <div style="flex:1;">
-          <div class="module-card-title">${cat.name}</div>
-          <div class="module-card-meta">${cat.games.length} game${cat.games.length !== 1 ? 's' : ''} · Created ${new Date(cat.createdAt).toLocaleDateString()}</div>
+          <div class="module-card-title">${escapeHtml(cat.name)}</div>
+          <div class="module-card-meta">${cat.games.length} game${cat.games.length !== 1 ? 's' : ''} · Created ${escapeHtml(new Date(cat.createdAt).toLocaleDateString())}</div>
         </div>
       </div>
-      ${cat.description ? `<p class="module-card-desc" style="margin-top:var(--space-sm);">${cat.description}</p>` : ''}
+      ${cat.description ? `<p class="module-card-desc" style="margin-top:var(--space-sm);">${escapeHtml(cat.description)}</p>` : ''}
       <div class="sov-card-actions" style="margin-top:var(--space-sm); display:flex; gap:var(--space-xs); justify-content:flex-end;">
-        <button class="btn btn--small sov-card-action sov-edit-cat-btn" data-category-id="${cat.id}" title="Edit">✏️</button>
-        <button class="btn btn--small sov-card-action sov-delete-cat-btn" data-category-id="${cat.id}" title="Delete">🗑️</button>
+        <button class="btn btn--small sov-card-action sov-edit-cat-btn" data-category-id="${escapeHtml(cat.id)}" title="Edit">✏️</button>
+        <button class="btn btn--small sov-card-action sov-delete-cat-btn" data-category-id="${escapeHtml(cat.id)}" title="Delete">🗑️</button>
       </div>
     </div>
   `;
@@ -413,9 +494,9 @@ function renderCategoryDetail(container, categoryId) {
       </div>
 
       <div class="ornate-header">
-        <div style="font-size:3rem; margin-bottom:var(--space-sm);">${cat.icon}</div>
-        <h1>${cat.name}</h1>
-        <p class="subtitle">${cat.description || 'A sovereign category'}</p>
+        <div style="font-size:3rem; margin-bottom:var(--space-sm);">${escapeHtml(cat.icon)}</div>
+        <h1>${escapeHtml(cat.name)}</h1>
+        <p class="subtitle">${escapeHtml(cat.description || 'A sovereign category')}</p>
       </div>
 
       <div class="divider"><span class="divider-symbol">⊛</span></div>
@@ -516,28 +597,28 @@ function renderGameCard(game, cat) {
   const title = game.title || game.game || game.id;
   const desc = game.objective || game.meaning || game.mechanic || '';
   return `
-    <div class="parchment-card sov-game-card" data-game-id="${game.id}" style="cursor:pointer;">
+    <div class="parchment-card sov-game-card" data-game-id="${escapeHtml(game.id)}" style="cursor:pointer;">
       <div class="module-card-header">
-        <div class="wax-seal wax-seal--gold">${game.icon || cat.icon || '🎮'}</div>
+        <div class="wax-seal wax-seal--gold">${escapeHtml(game.icon || cat.icon || '🎮')}</div>
         <div style="flex:1;">
-          <div class="module-card-title">${title}</div>
+          <div class="module-card-title">${escapeHtml(title)}</div>
           <div class="module-card-meta">
             <span class="layer-tag layer-tag--sovereign">SOVEREIGN</span>
-            ${game.id}
+            ${escapeHtml(game.id)}
           </div>
         </div>
       </div>
-      ${game.concept ? `<p style="margin-top:var(--space-xs);"><strong style="color:var(--ink-brown);">${game.concept}</strong></p>` : ''}
+      ${game.concept ? `<p style="margin-top:var(--space-xs);"><strong style="color:var(--ink-brown);">${escapeHtml(game.concept)}</strong></p>` : ''}
       ${game.legacy_spanish_word ? `
         <p style="margin-top:var(--space-xs);">
-          <strong style="color:var(--ink-brown);">${game.legacy_spanish_word}</strong> →
-          <em>${game.new_kernel_concept || ''}</em>
+          <strong style="color:var(--ink-brown);">${escapeHtml(game.legacy_spanish_word)}</strong> →
+          <em>${escapeHtml(game.new_kernel_concept || '')}</em>
         </p>
       ` : ''}
-      <p class="module-card-desc" style="margin-top:var(--space-xs);">${desc}</p>
+      <p class="module-card-desc" style="margin-top:var(--space-xs);">${escapeHtml(desc)}</p>
       <div class="sov-card-actions" style="margin-top:var(--space-sm); display:flex; gap:var(--space-xs); justify-content:flex-end;">
-        <button class="btn btn--small sov-card-action sov-edit-game-btn" data-game-id="${game.id}" title="Edit">✏️</button>
-        <button class="btn btn--small sov-card-action sov-delete-game-btn" data-game-id="${game.id}" title="Delete">🗑️</button>
+        <button class="btn btn--small sov-card-action sov-edit-game-btn" data-game-id="${escapeHtml(game.id)}" title="Edit">✏️</button>
+        <button class="btn btn--small sov-card-action sov-delete-game-btn" data-game-id="${escapeHtml(game.id)}" title="Delete">🗑️</button>
       </div>
     </div>
   `;
@@ -556,7 +637,7 @@ function renderGameEditor(container, categoryId, gameId) {
   if (isEditing && !existingGame) {
     // Try fetching from built-in sources
     const builtinGames = getBuiltinGamesForId(categoryId);
-    existingGame = builtinGames.find(g => String(g.synapse_id || g.id) === String(gameId));
+    existingGame = builtinGames.find(g => String(g.synapse_id ?? g.id) === String(gameId));
   }
 
   container.innerHTML = `
@@ -564,11 +645,11 @@ function renderGameEditor(container, categoryId, gameId) {
       <div class="scroll-edge-left"></div>
       <div class="scroll-edge-right"></div>
 
-      <button class="btn btn--small btn--icon" id="back-to-category" style="margin-bottom:var(--space-md);">← Back to ${categoryId.startsWith('_') ? 'Forge' : (cat?.name || 'Category')}</button>
+      <button class="btn btn--small btn--icon" id="back-to-category" style="margin-bottom:var(--space-md);">← Back to ${categoryId.startsWith('_') ? 'Forge' : escapeHtml(cat?.name || 'Category')}</button>
 
       <div class="ornate-header">
         <h1>${isEditing ? '✏️ Edit Game' : '✨ Create New Game'}</h1>
-        <p class="subtitle">Using schema: ${schema.name} v${schema.version}</p>
+        <p class="subtitle">Using schema: ${escapeHtml(schema.name)} v${escapeHtml(schema.version)}</p>
       </div>
 
       <div class="divider"><span class="divider-symbol">⊛</span></div>
@@ -576,35 +657,43 @@ function renderGameEditor(container, categoryId, gameId) {
       <div class="parchment-card sov-form-card">
         <form id="game-form" class="sov-game-form">
           ${schema.fields.map(field => {
-    const value = existingGame?.[field.key] || '';
-    const escapedValue = String(value).replace(/"/g, '&quot;');
+    const value = existingGame?.[field.key] ?? '';
+    const escapedValue = escapeHtml(value);
+    const escapedKey = escapeHtml(field.key);
+    const escapedLabel = escapeHtml(field.label);
+    const escapedPlaceholder = escapeHtml(field.placeholder || '');
     if (field.type === 'text') {
       return `
                 <div class="sov-form-group">
-                  <label class="sov-form-label" for="field-${field.key}">
-                    ${field.label}
+                  <label class="sov-form-label" for="field-${escapedKey}">
+                    ${escapedLabel}
                     ${field.required ? '<span class="sov-required">*</span>' : ''}
                   </label>
-                  <textarea class="sov-form-textarea" id="field-${field.key}" name="${field.key}" 
-                    placeholder="${field.placeholder || ''}" 
+                  <textarea class="sov-form-textarea" id="field-${escapedKey}" name="${escapedKey}" 
+                    placeholder="${escapedPlaceholder}" 
                     ${field.required ? 'required' : ''}
-                    rows="3">${value}</textarea>
+                    rows="3">${escapedValue}</textarea>
                 </div>
               `;
     }
     return `
               <div class="sov-form-group">
-                <label class="sov-form-label" for="field-${field.key}">
-                  ${field.label}
+                <label class="sov-form-label" for="field-${escapedKey}">
+                  ${escapedLabel}
                   ${field.required ? '<span class="sov-required">*</span>' : ''}
                 </label>
-                <input class="sov-form-input" type="text" id="field-${field.key}" name="${field.key}" 
+                <input class="sov-form-input" type="text" id="field-${escapedKey}" name="${escapedKey}" 
                   value="${escapedValue}" 
-                  placeholder="${field.placeholder || ''}" 
+                  placeholder="${escapedPlaceholder}" 
                   ${field.required ? 'required' : ''} />
               </div>
             `;
   }).join('')}
+
+          <details id="prompt-preview-details" style="margin: var(--space-md) 0; padding: var(--space-sm) var(--space-md); border: 1px solid var(--parchment-edge); border-radius: var(--radius-sm); background: var(--parchment-light);">
+            <summary style="cursor:pointer; font-family:var(--font-heading); font-size:0.85rem; color:var(--ink-brown);">👁 Preview Compiled System Prompt</summary>
+            <pre id="prompt-preview-output" style="margin-top:var(--space-sm); white-space:pre-wrap; font-family:var(--font-ui); font-size:0.78rem; line-height:1.45; color:var(--ink-dark); max-height:300px; overflow-y:auto;"></pre>
+          </details>
 
           <div class="sov-form-actions">
             <button type="button" class="btn" id="cancel-game-btn">Cancel</button>
@@ -630,6 +719,25 @@ function renderGameEditor(container, categoryId, gameId) {
     currentGameId = null;
     renderView(container);
   });
+
+  // Live System Prompt Preview
+  const gameForm = container.querySelector('#game-form');
+  const previewOutput = container.querySelector('#prompt-preview-output');
+  const updatePromptPreview = () => {
+    if (!gameForm || !previewOutput) return;
+    const formData = new FormData(gameForm);
+    const previewData = {};
+    for (const [k, v] of formData.entries()) {
+      if (v) previewData[k] = v;
+    }
+    const compiled = buildSystemPrompt(previewData, 'sovereign', {
+      language: getLanguage(),
+      mode: getExplorationMode(),
+    });
+    previewOutput.textContent = compiled;
+  };
+  updatePromptPreview();
+  gameForm?.addEventListener('input', updatePromptPreview);
 
   // Submit
   container.querySelector('#game-form')?.addEventListener('submit', (e) => {
@@ -677,15 +785,15 @@ function showCategoryModal(container, existingCat, onDone) {
       <form id="category-form" class="sov-modal-form">
         <div class="sov-form-group">
           <label class="sov-form-label" for="cat-name">Category Name <span class="sov-required">*</span></label>
-          <input class="sov-form-input" type="text" id="cat-name" value="${existingCat?.name || ''}" placeholder="e.g. Nature, Meditation, Art..." required />
+          <input class="sov-form-input" type="text" id="cat-name" value="${escapeHtml(existingCat?.name || '')}" placeholder="e.g. Nature, Meditation, Art..." required />
         </div>
         <div class="sov-form-group">
           <label class="sov-form-label" for="cat-icon">Icon (Emoji)</label>
-          <input class="sov-form-input" type="text" id="cat-icon" value="${existingCat?.icon || '🔮'}" placeholder="🌿" style="font-size:1.5rem; text-align:center; max-width:80px;" />
+          <input class="sov-form-input" type="text" id="cat-icon" value="${escapeHtml(existingCat?.icon || '🔮')}" placeholder="🌿" style="font-size:1.5rem; text-align:center; max-width:80px;" />
         </div>
         <div class="sov-form-group">
           <label class="sov-form-label" for="cat-desc">Description</label>
-          <textarea class="sov-form-textarea" id="cat-desc" placeholder="Describe this category...">${existingCat?.description || ''}</textarea>
+          <textarea class="sov-form-textarea" id="cat-desc" placeholder="Describe this category...">${escapeHtml(existingCat?.description || '')}</textarea>
         </div>
         <div class="sov-form-actions">
           <button type="button" class="btn" id="modal-cancel">Cancel</button>
@@ -760,38 +868,41 @@ function renderBuiltinSection(title, icon, items) {
       <div class="sov-builtin-items">
         ${items.map(item => {
     const games = expandedBuiltinId === item.id ? getBuiltinGamesForId(item.id) : [];
+    const safeItemId = escapeHtml(item.id);
+    const safeItemName = escapeHtml(item.name);
     return `
           <div class="sov-builtin-item-wrapper">
             <div class="sov-builtin-item">
-              <div style="flex:1; cursor:pointer;" class="sov-builtin-item-toggle" data-source-id="${item.id}">
-                <span style="font-weight:600; color:var(--ink-dark);">${item.name}</span>
+              <div style="flex:1; cursor:pointer;" class="sov-builtin-item-toggle" data-source-id="${safeItemId}">
+                <span style="font-weight:600; color:var(--ink-dark);">${safeItemName}</span>
                 <span style="color:var(--ink-faded); font-size:0.8rem;"> · ${games.length || item.count} games</span>
               </div>
               <div style="display:flex; gap:var(--space-xs);">
-                <button class="btn btn--small btn--primary sov-builtin-add-btn" data-source-id="${item.id}" data-source-name="${item.name}" title="Add New Game to this category">+ New</button>
-                <button class="btn btn--small sov-clone-inline-btn" data-source-id="${item.id}" data-source-name="${item.name}" title="Clone category to Sovereign">📋 Clone</button>
+                <button class="btn btn--small btn--primary sov-builtin-add-btn" data-source-id="${safeItemId}" data-source-name="${safeItemName}" title="Add New Game to this category">+ New</button>
+                <button class="btn btn--small sov-clone-inline-btn" data-source-id="${safeItemId}" data-source-name="${safeItemName}" title="Clone category to Sovereign">📋 Clone</button>
               </div>
             </div>
             
             <!-- Inline Games List (Accordion) -->
-            <div class="sov-builtin-games-list ${expandedBuiltinId === item.id ? 'sov-builtin-games-list--expanded' : ''}" id="games-list-${item.id}">
+            <div class="sov-builtin-games-list ${expandedBuiltinId === item.id ? 'sov-builtin-games-list--expanded' : ''}" id="games-list-${safeItemId}">
               <div class="sov-builtin-games-grid">
                 ${expandedBuiltinId === item.id ? games.map(g => {
-      const id = g.synapse_id || g.id;
+      const id = g.synapse_id ?? g.id;
+      const safeGId = escapeHtml(id);
       return `
                   <div class="sov-builtin-game-card ${g._isSovereign ? 'sov-builtin-game-card--sovereign' : ''}">
                     <div style="flex:1;">
-                      <strong>${g.title || g.game}</strong>
-                      <div style="font-size:0.75rem; color:var(--ink-faded);">${g.concept || g.layer || ''}</div>
+                      <strong>${escapeHtml(g.title || g.game)}</strong>
+                      <div style="font-size:0.75rem; color:var(--ink-faded);">${escapeHtml(g.concept || g.layer || '')}</div>
                     </div>
                     <div class="sov-builtin-game-actions">
                       <button class="sov-builtin-game-action sov-edit-builtin-btn" 
-                        data-source-id="${item.id}" 
-                        data-game-id="${id}" 
+                        data-source-id="${safeItemId}" 
+                        data-game-id="${safeGId}" 
                         title="Edit Game">✏️</button>
                       <button class="sov-builtin-game-action sov-delete-builtin-btn" 
-                        data-source-id="${item.id}" 
-                        data-game-id="${id}" 
+                        data-source-id="${safeItemId}" 
+                        data-game-id="${safeGId}" 
                         data-is-sovereign="${!!g._isSovereign}"
                         title="Delete Game">🗑️</button>
                     </div>
@@ -801,10 +912,10 @@ function renderBuiltinSection(title, icon, items) {
             </div>
 
             <!-- Inline Clone Confirm -->
-            <div class="sov-clone-confirm" id="confirm-${item.id}" style="display:none;">
-              <input type="text" class="sov-form-input" id="confirm-name-${item.id}" value="${item.name}" placeholder="Category name..." style="flex:1;" />
-              <button class="btn btn--small btn--primary sov-confirm-clone-btn" data-source-id="${item.id}">Confirm</button>
-              <button class="btn btn--small sov-cancel-clone-btn" data-source-id="${item.id}">Cancel</button>
+            <div class="sov-clone-confirm" id="confirm-${safeItemId}" style="display:none;">
+              <input type="text" class="sov-form-input" id="confirm-name-${safeItemId}" value="${safeItemName}" placeholder="Category name..." style="flex:1;" />
+              <button class="btn btn--small btn--primary sov-confirm-clone-btn" data-source-id="${safeItemId}">Confirm</button>
+              <button class="btn btn--small sov-cancel-clone-btn" data-source-id="${safeItemId}">Cancel</button>
             </div>
           </div>
           `;
@@ -831,8 +942,7 @@ function getBuiltinGamesForId(sourceId) {
     const modules = getAllModules();
     const mod = modules.find(m => String(m.id) === modId);
     if (mod) {
-      const [start, end] = mod.range;
-      staticGames = allSynapseGames.filter(g => g.synapse_id >= start && g.synapse_id <= end);
+      staticGames = allSynapseGames.filter(g => g.module === mod.name);
     }
   } else if (sourceId.startsWith('_bhhcs_')) {
     const moduleName = sourceId.replace('_bhhcs_', '');
@@ -844,7 +954,7 @@ function getBuiltinGamesForId(sourceId) {
 
   // Filter out hidden ones, and identify them as built-in
   const filteredStatic = staticGames
-    .filter(g => !sovereign.isBuiltinHidden(g.synapse_id || g.id))
+    .filter(g => !sovereign.isBuiltinHidden(g.synapse_id ?? g.id))
     .map(g => ({ ...g, _isBuiltin: true }));
 
   // Get sovereign extensions for this source

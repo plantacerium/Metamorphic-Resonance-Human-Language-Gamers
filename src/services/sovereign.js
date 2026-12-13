@@ -13,7 +13,7 @@ const KEYS = {
 // ─── Default Schema (matches the project's template.json) ───
 const DEFAULT_SCHEMA = {
   name: 'MHLG Default Schema',
-  version: '1.0',
+  version: '1.1',
   fields: [
     { key: 'id', label: 'Game ID', type: 'string', required: true, placeholder: 'CUSTOM_001' },
     { key: 'title', label: 'Game Title', type: 'string', required: true, placeholder: 'The Sovereign Mind' },
@@ -25,6 +25,13 @@ const DEFAULT_SCHEMA = {
     { key: 'human_role', label: 'Human Role', type: 'text', required: false, placeholder: 'The role the human plays...' },
     { key: 'ai_role', label: 'AI Role', type: 'text', required: false, placeholder: 'The role the AI plays...' },
     { key: 'mechanic', label: 'Game Mechanic', type: 'string', required: false, placeholder: 'Sensory Immersion' },
+    { key: 'voice', label: 'Voice Palette', type: 'string', required: false, placeholder: 'e.g. Contemplative craftsperson, tactile and grounded' },
+    { key: 'opening_hook', label: 'Opening Hook (In Media Res)', type: 'text', required: false, placeholder: 'First immersive prompt to drop the player directly into the scene...' },
+    { key: 'constraints', label: 'Creative Constraints (one per line)', type: 'text', required: false, placeholder: 'Taboo words or rules that spark creativity...' },
+    { key: 'twist', label: 'Signature Mid-Game Twist', type: 'text', required: false, placeholder: 'An unexpected turn or perspective shift to escalate the game...' },
+    { key: 'artifact', label: 'Coined Artifact', type: 'string', required: false, placeholder: "e.g. Co-author a 1-line vow and a coined term like 'KRI-PULSE'" },
+    { key: 'example_turn', label: 'Example Turn (Few-Shot)', type: 'text', required: false, placeholder: 'Human: ... | AI: ...' },
+    { key: 'bridge_concepts', label: 'Bridge Concepts (comma-separated)', type: 'string', required: false, placeholder: 'e.g. Meraki, Wu Wei, Resonance' },
     { key: 'legacy_spanish_word', label: 'Legacy Word', type: 'string', required: false, placeholder: 'Target word to transmute' },
     { key: 'new_kernel_concept', label: 'Kernel Concept', type: 'string', required: false, placeholder: 'Replacement concept' },
     { key: 'ollama_system_prompt', label: 'AI System Prompt', type: 'text', required: false, placeholder: 'Instructions for the AI...' },
@@ -287,9 +294,10 @@ export function importGamesIntoCategory(categoryId, gamesJson) {
  */
 export function hideBuiltinGame(gameId) {
   try {
+    const key = String(gameId);
     const hidden = JSON.parse(localStorage.getItem(KEYS.HIDDEN_BUILTIN) || '[]');
-    if (!hidden.includes(gameId)) {
-      hidden.push(gameId);
+    if (!hidden.some(id => String(id) === key)) {
+      hidden.push(key);
       localStorage.setItem(KEYS.HIDDEN_BUILTIN, JSON.stringify(hidden));
     }
   } catch (e) {
@@ -302,8 +310,9 @@ export function hideBuiltinGame(gameId) {
  */
 export function isBuiltinHidden(gameId) {
   try {
+    const key = String(gameId);
     const hidden = JSON.parse(localStorage.getItem(KEYS.HIDDEN_BUILTIN) || '[]');
-    return hidden.includes(gameId);
+    return hidden.some(id => String(id) === key);
   } catch {
     return false;
   }
@@ -315,10 +324,27 @@ export function isBuiltinHidden(gameId) {
 export function unhideBuiltinGame(gameId) {
   try {
     let hidden = JSON.parse(localStorage.getItem(KEYS.HIDDEN_BUILTIN) || '[]');
-    hidden = hidden.filter(id => id !== gameId);
+    hidden = hidden.filter(id => String(id) !== String(gameId));
     localStorage.setItem(KEYS.HIDDEN_BUILTIN, JSON.stringify(hidden));
   } catch (e) {
     console.error('Error unhiding builtin:', e);
+  }
+}
+
+export function getHiddenBuiltins() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEYS.HIDDEN_BUILTIN) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function clearHiddenBuiltins() {
+  try {
+    localStorage.removeItem(KEYS.HIDDEN_BUILTIN);
+  } catch (e) {
+    console.error('Error clearing hidden builtins:', e);
   }
 }
 

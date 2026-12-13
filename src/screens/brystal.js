@@ -2,8 +2,100 @@ import { invoke } from '@tauri-apps/api/core';
 import Graph from 'graphology';
 import Sigma from 'sigma';
 import { applyPolyhedralLayout } from '../services/polyhedron-layout.js';
+import { escapeHtml } from '../services/sanitize.js';
+import { akashicRecords } from '../services/vector-memory.js';
+import { getConversations } from '../services/storage.js';
 
 let currentRenderer = null;
+
+async function buildBrowserGraphData() {
+  const nodes = [];
+  const edges = [];
+  const seenConcepts = new Set();
+
+  const ensureConcept = (label) => {
+    const clean = String(label || '').trim();
+    if (!clean) return null;
+    const conceptId = `concept:${clean.toLowerCase()}`;
+    if (!seenConcepts.has(conceptId)) {
+      seenConcepts.add(conceptId);
+      nodes.push({
+        id: conceptId,
+        label: clean,
+        group: 'concept',
+        full_text: clean,
+      });
+    }
+    return conceptId;
+  };
+
+  akashicRecords.forEach((rec, idx) => {
+    const memId = `vec:${rec.id ?? idx}`;
+    const text = String(rec.text || '');
+    nodes.push({
+      id: memId,
+      label: `${rec.role || 'user'}: ${text.slice(0, 15)}...`,
+      group: 'memory',
+      full_text: text,
+    });
+    if (rec.gameId !== undefined && rec.gameId !== null && rec.gameId !== '') {
+      const conceptId = ensureConcept(rec.gameId);
+      if (conceptId) {
+        edges.push({
+          id: `rel:vec:${idx}`,
+          source: memId,
+          target: conceptId,
+          rel_type: 'mentions',
+        });
+      }
+    }
+  });
+
+  const conversations = await getConversations();
+  conversations.forEach((conv) => {
+    const titleConceptId = ensureConcept(conv.gameTitle || conv.gameId);
+    const moduleConceptId = conv.module && conv.module !== conv.gameTitle
+      ? ensureConcept(conv.module)
+      : null;
+
+    if (titleConceptId && moduleConceptId) {
+      edges.push({
+        id: `rel:mod:${conv.id}`,
+        source: titleConceptId,
+        target: moduleConceptId,
+        rel_type: 'related_to',
+      });
+    }
+
+    (conv.messages || []).forEach((m, msgIdx) => {
+      const content = String(m.content || '').trim();
+      if (!content) return;
+      if (
+        content.startsWith('[OPENING TURN') ||
+        content.startsWith('The human has entered the simulation')
+      ) {
+        return;
+      }
+      const memId = `conv:${conv.id}:${msgIdx}`;
+      nodes.push({
+        id: memId,
+        label: `${m.role || 'user'}: ${content.slice(0, 15)}...`,
+        group: 'memory',
+        full_text: content,
+      });
+      if (titleConceptId) {
+        edges.push({
+          id: `rel:msg:${conv.id}:${msgIdx}`,
+          source: memId,
+          target: titleConceptId,
+          rel_type: 'mentions',
+        });
+      }
+    });
+  });
+
+  return { nodes, edges };
+}
 
 export async function renderBrystal(container) {
   if (currentRenderer) {
@@ -32,9 +124,12 @@ export async function renderBrystal(container) {
   const tooltip = document.getElementById('brystal-tooltip');
 
   try {
-    // 1. Fetch data from Rust (SurrealDB)
+    // 1. Fetch data from Rust (SurrealDB) or build local preview graph in browser dev mode
     console.log("Fetching brain graph...");
-    const rawData = await invoke('graph_export_brain');
+    const isTauri = !!window.__TAURI_INTERNALS__;
+    const rawData = isTauri
+      ? await invoke('graph_export_brain')
+      : await buildBrowserGraphData();
   
     // Deduplicate identical nodes (e.g. from retries or identical messages across games)
     // This merges them into a single node, which acts as a shared concept hub!
@@ -60,7 +155,9 @@ export async function renderBrystal(container) {
     });
 
     if (!rawData.nodes || rawData.nodes.length === 0) {
-      loadingEl.textContent = "The brain is empty. Play a game to form memories.";
+      loadingEl.textContent = isTauri
+        ? "The brain is empty. Play a game to form memories."
+        : "The brain is empty (Browser preview mode). Play a game to form memories, or run with 'pnpm run tauri dev' for full SurrealDB GraphRAG.";
       return;
     }
 
@@ -121,8 +218,8 @@ export async function renderBrystal(container) {
       
       tooltip.style.display = 'block';
       tooltip.innerHTML = `
-        <div style="font-size:0.7rem; color:var(--gold-faint); text-transform:uppercase; margin-bottom: 4px;">${attrs.group}</div>
-        <div style="font-size:0.9rem; line-height:1.4;">${attrs.full_text || attrs.label}</div>
+        <div style="font-size:0.7rem; color:var(--gold-faint); text-transform:uppercase; margin-bottom: 4px;">${escapeHtml(attrs.group)}</div>
+        <div style="font-size:0.9rem; line-height:1.4;">${escapeHtml(attrs.full_text || attrs.label)}</div>
       `;
       // Use pure CSS to perfectly center the fixed element on the screen
       tooltip.style.left = '50%';
