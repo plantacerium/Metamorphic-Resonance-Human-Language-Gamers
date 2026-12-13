@@ -1,9 +1,9 @@
 [package]
-name = "metamorphic-resonance-human-language-gamers"
+name = "mrhlg"
 version = "0.3.0"
-description = "Change the Word Change the World"
+description = "Metamorphic Resonance Human Language Gamers"
 authors = ["Plantacerium"]
-license = ""
+license = "AGPL-3.0-only"
 repository = "https://github.com/plantacerium/Metamorphic-Resonance-Human-Language-Gamers"
 edition = "2021"
 rust-version = "1.77.2"

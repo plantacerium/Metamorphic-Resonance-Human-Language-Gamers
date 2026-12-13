@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Metamorphic Resonance Human Language Gamers",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "com.resomorphera.mrhlg",
   "build": {
     "frontendDist": "../dist",
@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://github.githubassets.com https://storage.ko-fi.com; connect-src 'self' http://127.0.0.1:* http://localhost:* ipc: http://ipc.localhost"
     }
   },
   "bundle": {
