@@ -5,28 +5,34 @@
    ============================================ */
 
 [data-theme="solar"] {
+    color-scheme: light;
+
     /* --- Color Palette --- */
     --parchment-bg: #fff8e1;
-    --parchment-light: #ffecb3;
+    --parchment: #ffecb3;
+    --parchment-light: #fff6d6;
     --parchment-dark: #ffe082;
-    --parchment-edge: #ffc107;
+    --parchment-edge: #e0a800;
     --parchment-shadow: rgba(255, 152, 0, 0.15);
+    --parchment-burn: #7a4200;
 
-    --ink-black: #e65100;
-    --ink-brown: #ef6c00;
-    --ink-light: #f57c00;
-    --ink-faded: #fb8c00;
+    --ink-black: #331600;
+    --ink-dark: #4a2200;
+    --ink-brown: #6d3400;
+    --ink-light: #b26500;
+    --ink-faded: #8f4a00;
 
     --gold: #ff9800;
     --gold-bright: #ffb300;
-    --gold-dim: #ffc107;
-    --wax-seal: #ff6d00;
+    --gold-dim: #c77700;
+    --gold-faint: rgba(255, 152, 0, 0.3);
+    --wax-seal: #d84315;
 
     --scroll-start: #fff8e1;
     --scroll-end: #ffecb3;
 
     /* --- Fonts --- */
-    --font-heading: 'Outfit', sans-serif;
+    --font-heading: 'Cinzel', 'Inter', sans-serif;
     --font-body: 'Inter', sans-serif;
 }
 

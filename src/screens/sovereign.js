@@ -163,7 +163,7 @@ function renderOverview(container) {
                 const match = getGameById(hid);
                 const label = match ? `${match.title || match.game} (${hid})` : String(hid);
                 return `
-                  <div style="display:flex; align-items:center; gap:6px; padding:4px 8px; border:1px solid var(--parchment-edge); border-radius:var(--radius-sm); background:var(--parchment-light); font-size:0.8rem;">
+                  <div class="hidden-chip">
                     <span>${escapeHtml(label)}</span>
                     <button class="btn btn--small restore-hidden-btn" data-game-id="${escapeHtml(hid)}" style="padding:1px 6px; font-size:0.7rem;">↺ Restore</button>
                   </div>
@@ -690,9 +690,9 @@ function renderGameEditor(container, categoryId, gameId) {
             `;
   }).join('')}
 
-          <details id="prompt-preview-details" style="margin: var(--space-md) 0; padding: var(--space-sm) var(--space-md); border: 1px solid var(--parchment-edge); border-radius: var(--radius-sm); background: var(--parchment-light);">
-            <summary style="cursor:pointer; font-family:var(--font-heading); font-size:0.85rem; color:var(--ink-brown);">👁 Preview Compiled System Prompt</summary>
-            <pre id="prompt-preview-output" style="margin-top:var(--space-sm); white-space:pre-wrap; font-family:var(--font-ui); font-size:0.78rem; line-height:1.45; color:var(--ink-dark); max-height:300px; overflow-y:auto;"></pre>
+          <details id="prompt-preview-details" class="prompt-preview-box">
+            <summary class="prompt-preview-summary">👁 Preview Compiled System Prompt</summary>
+            <pre id="prompt-preview-output" class="prompt-preview-code"></pre>
           </details>
 
           <div class="sov-form-actions">
@@ -969,15 +969,7 @@ function getBuiltinGamesForId(sourceId) {
 
 function showNotification(text) {
   const notif = document.createElement('div');
-  notif.style.cssText = `
-    position: fixed; bottom: 20px; right: 20px;
-    background: var(--gold); color: var(--ink-black);
-    font-family: var(--font-heading); font-size: 0.85rem;
-    padding: 12px 24px; border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    animation: messageAppear 0.3s ease-out;
-    z-index: 10000;
-  `;
+  notif.className = 'toast-notification';
   notif.textContent = text;
   document.body.appendChild(notif);
   setTimeout(() => notif.remove(), 3000);

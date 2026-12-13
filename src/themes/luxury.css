@@ -4,6 +4,8 @@
    ============================================= */
 
 [data-theme="luxury"] {
+    color-scheme: dark;
+
     /* Core Surfaces */
     --parchment-light: #1a1a1a;
     --parchment: #141414;
@@ -25,6 +27,7 @@
     --gold: #c8a850;
     --gold-bright: #e0c468;
     --gold-dim: #9a8030;
+    --gold-faint: rgba(200, 168, 80, 0.28);
     --sapphire: #1a2a4a;
     --emerald: #2a5a3a;
     --amethyst: #4a2a5a;

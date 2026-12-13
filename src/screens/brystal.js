@@ -198,12 +198,15 @@ export async function renderBrystal(container) {
       }
     });
 
+    const themeLabelColor =
+      getComputedStyle(document.documentElement).getPropertyValue('--ink-dark').trim() || '#aaaaaa';
+
     const renderer = new Sigma(graph, sigmaContainer, {
       renderEdgeLabels: true,
       defaultEdgeColor: '#333333',
       defaultNodeColor: '#ffffff',
       labelFont: 'Inter, sans-serif',
-      labelColor: { color: '#aaaaaa' },
+      labelColor: { color: themeLabelColor },
       labelSize: 12,
       minCameraRatio: 0.1,
       maxCameraRatio: 10,

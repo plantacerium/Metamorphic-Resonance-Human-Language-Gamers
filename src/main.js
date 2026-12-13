@@ -15,7 +15,7 @@ import { renderSovereign } from './screens/sovereign.js';
 import { renderBrystal } from './screens/brystal.js';
 import { initProfile, getProfile, saveProfile, getConversations, getRankForXP, PROFILE_ECOTYPES, migrateLocalStorageConversations } from './services/storage.js';
 import { escapeHtml } from './services/sanitize.js';
-import { getTheme, setTheme, initTheme, getAllThemes, addCustomTheme, deleteCustomTheme, getThemeCssTemplate } from './services/theme.js';
+import { getTheme, setTheme, initTheme, getAllThemes, addCustomTheme, deleteCustomTheme, getThemeCssTemplate, FONT_SCALES, getFontScale, setFontScale, getReducedMotion, setReducedMotion } from './services/theme.js';
 import { checkConnection, getSettings } from './services/ollama.js';
 import { EXPLORATION_MODES, getExplorationMode, setExplorationMode } from './services/prompt-engine.js';
 import { getDataStats, clearBrainGraph, exportFullBackup, importFullBackup } from './services/backup.js';
@@ -358,7 +358,7 @@ async function renderConnectionTab(container) {
       </div>
 
       <h3 style="margin: var(--space-lg) 0 var(--space-md) 0; border-top: 1px solid var(--gold-faint); padding-top: var(--space-md);">3-Layer Pipeline Diagnostics</h3>
-      <div id="conn-diagnostics" style="padding:var(--space-sm) var(--space-md); border-radius:var(--radius-sm); background:var(--parchment-light); border:1px solid var(--parchment-edge); font-family:var(--font-ui); font-size:0.82rem; line-height:1.6;">
+      <div id="conn-diagnostics" class="diagnostics-box">
         Running diagnostics...
       </div>
 
@@ -576,8 +576,8 @@ function renderAwarenessTab(container) {
                     <span>${escapeHtml(cat)}</span>
                     <span style="color:var(--ink-faded);">${formatDuration(info.totalMs)} · ${info.count}x</span>
                   </div>
-                  <div style="height:6px; background:var(--parchment-dark); border-radius:3px; overflow:hidden; margin-top:2px;">
-                    <div style="width:${pct}%; height:100%; background:var(--gold);"></div>
+                  <div class="progress-track progress-track--thin" style="margin-top:2px;">
+                    <div class="progress-fill" style="width:${pct}%;"></div>
                   </div>
                 </div>
               `;
@@ -633,6 +633,8 @@ function renderAwarenessTab(container) {
 function renderStyleTab(container) {
   const currentTheme = getTheme();
   const allThemes = getAllThemes();
+  const currentScale = getFontScale();
+  const reducedMotion = getReducedMotion();
 
   const themeCardsHTML = Object.values(allThemes).map(t => `
     <div class="theme-card ${t.id === currentTheme ? 'theme-card--active' : ''}" data-theme-id="${escapeHtml(t.id)}">
@@ -662,6 +664,18 @@ function renderStyleTab(container) {
           <button class="btn btn--small" id="upload-theme-btn">📤 Upload CSS</button>
         </div>
         <input type="file" id="theme-file-input" accept=".css" style="display:none;" />
+      </div>
+
+      <h3 style="margin: var(--space-lg) 0 var(--space-md) 0; border-top: 1px solid var(--gold-faint); padding-top: var(--space-md);">Reading &amp; Accessibility</h3>
+      <div class="setting-row">
+        <span class="setting-label">Font Size</span>
+        <select class="model-selector" id="setting-font-scale">
+          ${FONT_SCALES.map(s => `<option value="${s.value}" ${Math.abs(s.value - currentScale) < 0.01 ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Reduce Motion &amp; Background Animations</span>
+        <input type="checkbox" id="setting-reduced-motion" ${reducedMotion ? 'checked' : ''} style="width:18px; height:18px; cursor:pointer;" />
       </div>
     </div>
   `;
@@ -706,6 +720,16 @@ function renderStyleTab(container) {
     addCustomTheme(id, name, '🎨', 'Uploaded theme', css);
     renderSystemTabContent(container);
   });
+
+  container.querySelector('#setting-font-scale')?.addEventListener('change', (e) => {
+    setFontScale(e.target.value);
+    showNotification('✓ Font size updated');
+  });
+
+  container.querySelector('#setting-reduced-motion')?.addEventListener('change', (e) => {
+    setReducedMotion(e.target.checked);
+    showNotification(e.target.checked ? '✓ Reduced motion enabled' : '✓ Animations enabled');
+  });
 }
 
 async function renderProfileTab(container) {
@@ -742,8 +766,8 @@ async function renderProfileTab(container) {
               ${rank.nextRankName ? `Next: ${escapeHtml(rank.nextRankName)} (${rank.nextRankXp} XP)` : 'Max Rank Reached'}
             </span>
           </div>
-          <div style="height:8px; background:var(--parchment-dark); border-radius:4px; overflow:hidden;">
-            <div style="width:${rank.progressPct}%; height:100%; background:var(--gold);"></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${rank.progressPct}%;"></div>
           </div>
         </div>
       </div>
@@ -877,11 +901,7 @@ async function renderDataTab(container) {
 
 function showNotification(text) {
   const notif = document.createElement('div');
-  notif.style.cssText = `
-    position: fixed; bottom: 20px; right: 20px;
-    background: var(--gold); color: var(--ink-black);
-    padding: 12px 24px; border-radius: 8px; z-index: 10000;
-  `;
+  notif.className = 'toast-notification';
   notif.textContent = text;
   document.body.appendChild(notif);
   setTimeout(() => notif.remove(), 3000);

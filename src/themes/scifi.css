@@ -4,6 +4,8 @@
    ============================================= */
 
 [data-theme="scifi"] {
+  color-scheme: dark;
+
   /* Core Surfaces */
   --parchment-light: rgba(15, 25, 50, 0.6);
   --parchment: rgba(10, 18, 40, 0.75);
@@ -25,6 +27,7 @@
   --gold: #00d4ff;
   --gold-bright: #40e8ff;
   --gold-dim: #0090c0;
+  --gold-faint: rgba(0, 212, 255, 0.25);
   --sapphire: #00264d;
   --emerald: #00ffa0;
   --amethyst: #b040ff;
@@ -104,12 +107,10 @@
   text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
 }
 
-/* --- Parchment Card (Glass Panel) --- */
+/* --- Parchment Card (Glass Panel without heavy per-card blur for smooth grid scrolling) --- */
 [data-theme="scifi"] .parchment-card {
-  background: rgba(8, 20, 45, 0.6);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  border: 1px solid rgba(0, 200, 255, 0.15);
+  background: rgba(8, 20, 45, 0.84);
+  border: 1px solid rgba(0, 200, 255, 0.18);
   box-shadow:
     0 8px 32px rgba(0, 0, 0, 0.3),
     inset 0 1px 0 rgba(0, 200, 255, 0.1),

@@ -5,6 +5,15 @@
 
 const THEME_KEY = 'mhlg_theme';
 const CUSTOM_THEMES_KEY = 'mhlg_custom_themes';
+const FONT_SCALE_KEY = 'mhlg_font_scale';
+const REDUCED_MOTION_KEY = 'mhlg_reduced_motion';
+
+export const FONT_SCALES = [
+    { value: 0.9, label: '90% (Compact)' },
+    { value: 1, label: '100% (Default)' },
+    { value: 1.15, label: '115% (Comfortable)' },
+    { value: 1.25, label: '125% (Large)' },
+];
 
 export const THEMES = {
     parchment: {
@@ -151,10 +160,70 @@ export function applyTheme(themeId) {
 }
 
 /**
- * Initialize theme on page load
+ * Reading & Accessibility Preferences (Font Scale & Reduced Motion)
+ */
+export function getFontScale() {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            const val = parseFloat(localStorage.getItem(FONT_SCALE_KEY));
+            if (Number.isFinite(val) && val >= 0.8 && val <= 1.5) return val;
+        }
+    } catch {
+        // Ignore storage failures
+    }
+    return 1;
+}
+
+export function setFontScale(scale) {
+    const parsed = parseFloat(scale);
+    const valid = Number.isFinite(parsed) && parsed >= 0.8 && parsed <= 1.5 ? parsed : 1;
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(FONT_SCALE_KEY, String(valid));
+        }
+    } catch {
+        // Ignore storage failures
+    }
+    applyReadingPreferences();
+    return valid;
+}
+
+export function getReducedMotion() {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            return localStorage.getItem(REDUCED_MOTION_KEY) === 'true';
+        }
+    } catch {
+        // Ignore storage failures
+    }
+    return false;
+}
+
+export function setReducedMotion(enabled) {
+    const boolVal = Boolean(enabled);
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(REDUCED_MOTION_KEY, String(boolVal));
+        }
+    } catch {
+        // Ignore storage failures
+    }
+    applyReadingPreferences();
+    return boolVal;
+}
+
+export function applyReadingPreferences() {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty('--font-scale', String(getFontScale()));
+    document.documentElement.setAttribute('data-reduced-motion', getReducedMotion() ? 'true' : 'false');
+}
+
+/**
+ * Initialize theme and reading preferences on page load
  */
 export function initTheme() {
     applyTheme(getTheme());
+    applyReadingPreferences();
 }
 
 /**
@@ -168,6 +237,8 @@ export function getThemeCssTemplate() {
    ============================================================ */
 
 [data-theme="custom-sanctuary"] {
+  color-scheme: light;
+
   /* Surfaces */
   --parchment-light: #f6efe2;
   --parchment: #e9dec7;
@@ -189,6 +260,7 @@ export function getThemeCssTemplate() {
   --gold: #c9a84c;
   --gold-bright: #e4c362;
   --gold-dim: #977a2c;
+  --gold-faint: rgba(201, 168, 76, 0.3);
   --sapphire: #1a3a5c;
   --emerald: #2e5c3a;
   --amethyst: #5c3a6e;

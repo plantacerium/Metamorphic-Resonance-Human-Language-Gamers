@@ -545,15 +545,7 @@ function formatDateFile(isoString) {
 
 function showNotification(text) {
   const notif = document.createElement('div');
-  notif.style.cssText = `
-    position: fixed; bottom: 20px; right: 20px;
-    background: var(--gold); color: var(--ink-black);
-    font-family: var(--font-heading); font-size: 0.85rem;
-    padding: 12px 24px; border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    animation: messageAppear 0.3s ease-out;
-    z-index: 1000;
-  `;
+  notif.className = 'toast-notification';
   notif.textContent = text;
   document.body.appendChild(notif);
   setTimeout(() => notif.remove(), 3000);
